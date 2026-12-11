@@ -1,20 +1,20 @@
 import * as THREE from "three";
 
-const MIN_DIST = 6;
-const MAX_DIST = 45;
+const MIN_DIST = 8;
+const MAX_DIST = 80;
 const PITCH = THREE.MathUtils.degToRad(52); // high, strategic view of the deck
 
 /** Camera that sits above and behind a target, lazily swinging to match its facing. */
 export class ChaseCamera {
   readonly camera: THREE.PerspectiveCamera;
   private yaw = 0;
-  private dist = 17;
-  private targetDist = 17;
+  private dist = 40;
+  private targetDist = 40;
   private readonly focus = new THREE.Vector3();
   private initialized = false;
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 1000);
+    this.camera = new THREE.PerspectiveCamera(55, aspect, 0.1, 2000);
   }
 
   zoomBy(steps: number): void {

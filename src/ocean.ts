@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { wavesGlsl } from "./waves";
 
-const SIZE = 600;
-const SEGMENTS = 300;
+const SIZE = 1000;
+const SEGMENTS = 400;
 const CELL = SIZE / SEGMENTS;
 
 export interface OceanOptions {
@@ -62,12 +62,22 @@ export class Ocean {
         varying vec3 vWorld;
         ${wavesGlsl()}
 
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float hash(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
         float noise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
           vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
                      mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+        }
+        // Two rotated octaves so the pattern doesn't line up with the grid.
+        float fbm(vec2 p) {
+          float a = noise(p);
+          p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 17.0;
+          return a * 0.65 + noise(p) * 0.35;
         }
 
         void main() {
@@ -92,9 +102,9 @@ export class Ocean {
           col += vec3(1.0, 0.95, 0.85) * spec * 1.6;
 
           // foam on crests
-          float fn = noise(vWorld.xz * 0.6 + uTime * 0.2);
-          float fn2 = noise(vWorld.xz * 2.3 - uTime * 0.3);
-          float foam = smoothstep(0.62, 0.95, vWorld.y + (fn * 0.6 + fn2 * 0.4) * 0.3) * 0.7;
+          float fn = fbm(vWorld.xz * 0.5 + uTime * 0.2);
+          float fn2 = fbm(vWorld.xz * 1.6 - uTime * 0.3);
+          float foam = smoothstep(0.6, 0.85, vWorld.y + (fn2 - 0.5) * 0.5) * smoothstep(0.45, 0.7, fn) * 0.6;
           // foam ring where the berg meets the water
           float d = length(vWorld.xz - uBergPos);
           float ring = 1.0 - smoothstep(0.0, 1.8, abs(d - uBergRadius * 1.05) - fn * 1.2);

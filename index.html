@@ -65,6 +65,119 @@
         border-radius: 3px;
         padding: 0 4px;
       }
+      #status {
+        position: fixed;
+        left: 50%;
+        top: 12px;
+        transform: translateX(-50%);
+        text-align: center;
+        color: #fff;
+        text-shadow: 0 1px 3px #0008;
+        pointer-events: none;
+      }
+      #wave {
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+      #hpbar {
+        width: 260px;
+        height: 12px;
+        border-radius: 6px;
+        background: #0005;
+        overflow: hidden;
+        border: 1px solid #fff6;
+      }
+      #hpfill {
+        height: 100%;
+        width: 100%;
+        background: linear-gradient(#9be7ff, #3fa9d8);
+        transition: width 0.2s;
+      }
+      #radar {
+        position: fixed;
+        right: 16px;
+        top: 12px;
+        border-radius: 50%;
+        background: #0a2a40aa;
+        border: 2px solid #fff5;
+        pointer-events: none;
+      }
+      #palette {
+        position: fixed;
+        left: 16px;
+        bottom: 16px;
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+      }
+      #fish {
+        color: #fff;
+        font-size: 20px;
+        font-weight: 600;
+        text-shadow: 0 1px 3px #0008;
+        padding: 0 8px 6px 0;
+        min-width: 90px;
+      }
+      .tool {
+        width: 96px;
+        padding: 6px;
+        border-radius: 8px;
+        border: 2px solid #fff4;
+        background: #0005;
+        color: #fff;
+        font: 12px system-ui, sans-serif;
+        cursor: pointer;
+        text-align: left;
+      }
+      .tool.selected {
+        border-color: #ff7a1a;
+        background: #ff7a1a55;
+      }
+      .tool.poor {
+        opacity: 0.55;
+      }
+      .tool b {
+        display: block;
+        font-size: 13px;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        top: 30%;
+        transform: translateX(-50%);
+        color: #fff;
+        font-size: 22px;
+        font-weight: 600;
+        text-shadow: 0 2px 6px #000a;
+        pointer-events: none;
+        transition: opacity 0.4s;
+        opacity: 0;
+      }
+      #gameover {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        background: #0a2030cc;
+        color: #fff;
+        font-size: 18px;
+      }
+      #gameover h2 {
+        font-size: 44px;
+        margin: 0 0 8px;
+      }
+      #gameover button {
+        margin-top: 18px;
+        font-size: 18px;
+        padding: 8px 20px;
+        border-radius: 8px;
+        border: 0;
+        background: #ff7a1a;
+        color: #fff;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
@@ -74,6 +187,22 @@
     </div>
     <div id="prompt"></div>
     <div id="gauge"></div>
+    <div id="status">
+      <div id="wave"></div>
+      <div id="hpbar"><div id="hpfill"></div></div>
+    </div>
+    <canvas id="radar" width="180" height="180"></canvas>
+    <div id="palette">
+      <div id="fish"></div>
+      <button class="tool" data-kind="blaster"><b>1 · Snowball Blaster</b><span></span></button>
+      <button class="tool" data-kind="cannon"><b>2 · Ice Cannon</b><span></span></button>
+    </div>
+    <div id="toast"></div>
+    <div id="gameover">
+      <h2>The berg has fallen!</h2>
+      <div id="gameover-text"></div>
+      <button id="restart">Defend again (R)</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

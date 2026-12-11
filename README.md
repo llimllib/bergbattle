@@ -14,6 +14,10 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
 
 - **W/S** waddle, **A/D** turn, **mouse wheel** zoom
 - **E** near the iceberg wheel to take the helm: **A/D** turn the wheel, **W/S** throttle, **Space** all stop, **E** to let go
+- **1/2** pick Snowball Blaster / Ice Cannon, **click** the deck to build (the penguin must be within reach), **right-click** to sell, **Esc** cancel
+- **N** call the next wave early
+
+Raiders (walruses on rafts, seals in kayaks) latch onto the berg and chip away at it. Kills earn fish; spend fish on defenses.
 
 ## Issues
 

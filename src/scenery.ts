@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { waveHeight } from "./waves";
 
-const FIELD = 360; // floes live in a square this big around the berg
-const FLOE_COUNT = 70;
+const FIELD = 480; // floes live in a square this big around the berg
+const FLOE_COUNT = 110;
 
 interface Floe {
   mesh: THREE.Mesh;
@@ -191,7 +191,7 @@ export function buildSky(
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = -1;
   return mesh;
