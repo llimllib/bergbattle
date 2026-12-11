@@ -161,6 +161,50 @@ export class Penguin {
     return false;
   }
 
+  /**
+   * Walk to `target` (berg-local), detouring around a round obstacle centered at
+   * `obstacle`, then settle there facing `yaw`. Returns true once in place.
+   */
+  approach(
+    dt: number,
+    target: THREE.Vector3,
+    yaw: number,
+    obstacle: THREE.Vector3,
+    radius: number,
+    speed: number,
+  ): boolean {
+    if (Math.hypot(target.x - this.local.x, target.z - this.local.z) < 0.2) {
+      this.settleAt(dt, target, yaw);
+      return true;
+    }
+    const ax = this.local.x;
+    const az = this.local.z;
+    const abx = target.x - ax;
+    const abz = target.z - az;
+    const len = Math.hypot(abx, abz);
+    // Closest point on the straight path to the obstacle's center.
+    const u = THREE.MathUtils.clamp(
+      ((obstacle.x - ax) * abx + (obstacle.z - az) * abz) / (len * len),
+      0,
+      1,
+    );
+    const blocked =
+      u > 0 &&
+      u < 1 &&
+      Math.hypot(ax + abx * u - obstacle.x, az + abz * u - obstacle.z) < radius * 0.85;
+    let goal = target;
+    if (blocked) {
+      // Step out to the side of the obstacle we're already on.
+      const px = -abz / len;
+      const pz = abx / len;
+      const side = (ax - obstacle.x) * px + (az - obstacle.z) * pz >= 0 ? 1 : -1;
+      const r = radius + 0.4;
+      goal = new THREE.Vector3(obstacle.x + px * side * r, target.y, obstacle.z + pz * side * r);
+    }
+    this.steerTo(dt, goal, speed);
+    return false;
+  }
+
   faceToward(dt: number, yaw: number): void {
     const d = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
     this.yaw += d * Math.min(1, dt * 10);

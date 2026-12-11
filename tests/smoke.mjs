@@ -1,0 +1,187 @@
+// Browser smoke test: boots the game in headless Chromium against a Vite dev server
+// and exercises the core loop. Uses the dev-only `window.bb` debug handle.
+//
+//   mise run smoke
+//
+// Set BB_CHROMIUM to a Chromium executable to override Playwright's managed browser.
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+const W = 1280;
+const H = 800;
+
+const server = await createServer({
+  root: new URL("..", import.meta.url).pathname,
+  logLevel: "error",
+  server: { port: 0, strictPort: false },
+});
+await server.listen();
+const url = server.resolvedUrls?.local[0];
+if (!url) throw new Error("vite did not report a URL");
+
+const executablePath = process.env.BB_CHROMIUM || undefined;
+const browser = await chromium.launch(executablePath ? { executablePath } : {});
+const page = await browser.newPage({ viewport: { width: W, height: H } });
+
+const errors = [];
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("console", (m) => {
+  if (m.type() === "error") errors.push(`console.error: ${m.text()}`);
+});
+
+let failed = 0;
+async function check(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    console.log(`  ✓ ${name} (${Date.now() - t0}ms)`);
+  } catch (e) {
+    failed++;
+    console.log(`  ✗ ${name}\n      ${String(e?.message ?? e).split("\n")[0]}`);
+  }
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+/** Screen coordinates of a berg-local deck point. */
+const screenOf = (x, z) =>
+  page.evaluate(
+    ([lx, lz, w, h]) => {
+      const { THREE, berg, chase } = window.bb;
+      berg.root.updateMatrixWorld();
+      const v = berg.root.localToWorld(new THREE.Vector3(lx, 2.4, lz)).project(chase.camera);
+      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+    },
+    [x, z, W, H],
+  );
+/** Teleport the penguin, then let the chase camera settle so clicks land where expected. */
+async function setPenguin(x, z) {
+  await page.evaluate(([lx, lz]) => window.bb.penguin.local.set(lx, 2.4, lz), [x, z]);
+  await page.waitForTimeout(1500);
+}
+async function clickDeck(x, z, button = "left") {
+  const [sx, sy] = await screenOf(x, z);
+  await page.mouse.move(sx, sy);
+  await page.waitForTimeout(200);
+  await page.mouse.down({ button });
+  await page.mouse.up({ button });
+  await page.waitForTimeout(150);
+}
+
+console.log(`smoke test against ${url}`);
+try {
+  await check("game boots", async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => window.bb?.renderer, null, { timeout: 15000 });
+    await page.waitForTimeout(1000);
+    const hud = await page.textContent("#wave");
+    assert(hud?.includes("Wave 1"), `unexpected wave text: ${hud}`);
+  });
+
+  await check("penguin waddles", async () => {
+    const before = await page.evaluate(() => window.bb.penguin.local.toArray());
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(800);
+    await page.keyboard.up("KeyW");
+    const after = await page.evaluate(() => window.bb.penguin.local.toArray());
+    assert(Math.hypot(after[0] - before[0], after[2] - before[2]) > 0.3, "penguin didn't move");
+  });
+
+  await check("take the wheel and sail", async () => {
+    await page.evaluate(() => {
+      const { berg, penguin } = window.bb;
+      penguin.local.set(berg.helmPos.x + 0.2, 2.4, berg.helmPos.z + 1.6);
+    });
+    await page.waitForTimeout(100);
+    await page.keyboard.press("KeyE");
+    await page.waitForTimeout(200);
+    assert((await page.textContent("#controls"))?.includes("turn the wheel"), "not at the helm");
+    // The penguin should walk around the pedestal, never through it.
+    const minDist = await page.evaluate(
+      () =>
+        new Promise((res) => {
+          const { berg, penguin } = window.bb;
+          let min = Infinity;
+          const t0 = performance.now();
+          const tick = () => {
+            min = Math.min(min, penguin.local.distanceTo(berg.helmPos));
+            if (performance.now() - t0 < 2500) requestAnimationFrame(tick);
+            else res(min);
+          };
+          tick();
+        }),
+    );
+    assert(minDist > 0.7, `penguin clipped the helm pedestal (closest ${minDist.toFixed(2)})`);
+    const start = await page.evaluate(() => window.bb.berg.position.toArray());
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(1200);
+    await page.keyboard.up("KeyW");
+    await page.waitForFunction(
+      ([x, z]) => Math.hypot(window.bb.berg.position.x - x, window.bb.berg.position.z - z) > 0.5,
+      start,
+      { timeout: 15000 },
+    );
+    await page.keyboard.press("Space");
+    await page.keyboard.press("KeyE");
+  });
+
+  await check("build a blaster, it kills a raider and pays out", async () => {
+    await page.evaluate(() => {
+      const { berg } = window.bb;
+      berg.throttle = 0;
+      berg.speed = 0;
+      window.bb.addFish(100);
+    });
+    await setPenguin(0, 0);
+    await page.keyboard.press("Digit1");
+    await clickDeck(2, 2);
+    await page.keyboard.press("Escape");
+    const towers = await page.evaluate(() =>
+      window.bb.builder.towers.map((t) => [t.root.position.x, t.root.position.z]),
+    );
+    assert(
+      towers.length === 1 && towers[0][0] === 2 && towers[0][1] === 2,
+      `expected one tower at (2, 2), got ${JSON.stringify(towers)} (${await page.textContent("#toast")})`,
+    );
+    const fish0 = await page.evaluate(() => document.getElementById("fish").textContent);
+    await page.evaluate(() => {
+      const { berg, spawn } = window.bb;
+      window.smokeTarget = spawn("raft", berg.position.x + 4, berg.position.z + 18);
+    });
+    await page.waitForFunction(() => !window.smokeTarget.alive, null, { timeout: 45000 });
+    await page.waitForTimeout(200);
+    const fish1 = await page.evaluate(() => document.getElementById("fish").textContent);
+    assert(fish1 !== fish0, `fish didn't change on kill (${fish0} -> ${fish1})`);
+  });
+
+  await check("rim-only defense is refused on the open deck", async () => {
+    await page.keyboard.press("Digit4");
+    await clickDeck(0, 2);
+    await page.keyboard.press("Escape");
+    const toast = await page.textContent("#toast");
+    assert(toast?.includes("edge"), `unexpected message: ${toast}`);
+  });
+
+  await check("sell refunds two thirds", async () => {
+    const before = await page.evaluate(() =>
+      Number(document.getElementById("fish").textContent.replace(/\D/g, "")),
+    );
+    await clickDeck(2, 2, "right");
+    const after = await page.evaluate(() =>
+      Number(document.getElementById("fish").textContent.replace(/\D/g, "")),
+    );
+    const toast = await page.textContent("#toast");
+    assert(after - before === 3, `blaster sold for ${after - before}, expected 3 (${toast})`);
+  });
+
+  await check("no page errors", async () => {
+    assert(errors.length === 0, errors.join("; "));
+  });
+} finally {
+  await browser.close();
+  await server.close();
+}
+
+console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
+process.exit(failed ? 1 : 0);

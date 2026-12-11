@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Deck } from "./deck";
 import { waveHeight } from "./waves";
 
 /** Height of the walkable deck above the berg's waterline (local y). */
@@ -61,6 +62,8 @@ export class Iceberg {
   readonly helmStand = new THREE.Vector3();
   /** Location of the helm pedestal (local), for collision. */
   readonly helmPos = new THREE.Vector3();
+  readonly deck: Deck;
+  private deckOutline: THREE.Vector3[] = [];
 
   constructor(seed = 7) {
     const rand = mulberry32(seed);
@@ -76,6 +79,8 @@ export class Iceberg {
     body.castShadow = true;
     body.receiveShadow = true;
     this.root.add(body);
+    this.deck = new Deck(this.deckOutline, DECK_Y);
+    this.root.add(this.deck.group);
     this.addCrags(rand);
 
     const back = this.radiusAt(-Math.PI / 2);
@@ -220,10 +225,9 @@ export class Iceberg {
     // Flatten the deck rings exactly so the penguin stands on a level surface.
     for (const r of deck) for (const v of r) v.y = DECK_Y;
 
-    const center = new THREE.Vector3(0, DECK_Y, 0);
+    // The walkable top is a separate, more detailed mesh (see deck.ts).
+    this.deckOutline = deck[2]!;
     const n = SEGMENTS;
-    const first = deck[0]!;
-    for (let i = 0; i < n; i++) tri(center, first[(i + 1) % n]!, first[i]!, true);
 
     const stitch = (a: THREE.Vector3[], b: THREE.Vector3[], top: boolean) => {
       for (let i = 0; i < n; i++) {
@@ -232,8 +236,6 @@ export class Iceberg {
         tri(a[j]!, b[j]!, b[i]!, top);
       }
     };
-    stitch(deck[0]!, deck[1]!, true);
-    stitch(deck[1]!, deck[2]!, true);
     for (let k = 0; k < sides.length - 1; k++) stitch(sides[k]!, sides[k + 1]!, false);
     const bottom = sides[sides.length - 1]!;
     const bc = new THREE.Vector3(0, -10, 0);

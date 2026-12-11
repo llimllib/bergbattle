@@ -26,15 +26,19 @@ run = "npx tsc --noEmit"
 
 [tasks.lint]
 description = "Lint with oxlint"
-run = "oxlint --deny-warnings src"
+run = "oxlint --deny-warnings src tests"
 
 [tasks.fmt]
 description = "Format with oxfmt"
-run = "oxfmt src"
+run = "oxfmt src tests"
 
 [tasks."fmt:check"]
 description = "Check formatting"
-run = "oxfmt --check src"
+run = "oxfmt --check src tests"
+
+[tasks.smoke]
+description = "Headless browser smoke test (set BB_CHROMIUM to override the browser)"
+run = "node tests/smoke.mjs"
 
 [tasks.check]
 description = "All static checks"

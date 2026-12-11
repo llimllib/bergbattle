@@ -9,6 +9,7 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
     mise run dev        # dev server
     mise run check      # tsc + oxlint + oxfmt --check
     mise run build      # typecheck + build static site to dist/
+    mise run smoke      # headless browser smoke test (Playwright)
 
 ## Controls
 

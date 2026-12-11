@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { Builder, sellValue } from "./build";
 import { ChaseCamera } from "./camera";
+import { Footprints } from "./deck";
 import { Particles } from "./effects";
 import { Enemy, separate } from "./enemies";
 import { Hud } from "./hud";
-import { Iceberg } from "./iceberg";
+import { DECK_Y, Iceberg } from "./iceberg";
 import { Input } from "./input";
 import { Ocean } from "./ocean";
 import { Penguin } from "./penguin";
@@ -60,6 +61,8 @@ scene.add(berg.root);
 const penguin = new Penguin();
 penguin.local.set(0, berg.helmStand.y, berg.helmStand.z + 4);
 berg.root.add(penguin.root);
+const footprints = new Footprints(DECK_Y);
+berg.root.add(footprints.mesh);
 
 const floes = new Floes();
 scene.add(floes.group);
@@ -199,10 +202,18 @@ function updatePlayer(dt: number, t: number): void {
     } else {
       reticle.visible = false;
     }
-    penguin.settleAt(dt, manning.standPoint(new THREE.Vector3()), manning.gunYaw);
+    // Waddle around the gun (not through it) to stand behind it as it swivels.
+    penguin.approach(
+      dt,
+      manning.standPoint(new THREE.Vector3()),
+      manning.gunYaw,
+      manning.root.position,
+      0.8,
+      7,
+    );
     berg.update(dt, t, null);
   } else if (atHelm) {
-    penguin.settleAt(dt, berg.helmStand, 0);
+    penguin.approach(dt, berg.helmStand, 0, berg.helmPos, 1.05, 3.2);
     berg.update(dt, t, { throttle: fwd, steer: turn, allStop: input.tapped("Space") });
   } else {
     penguin.walk(dt, { forward: fwd, turn });
@@ -309,6 +320,9 @@ function frame(time: number): void {
   floes.update(dt, t, berg.position, berg.radius, vel);
   ocean.update(t, berg.position, berg.radius);
   particles.update(dt, t);
+  footprints.track(penguin.local, penguin.yaw);
+  footprints.update(dt);
+  berg.deck.update(t);
 
   sky.position.copy(chase.camera.position);
   sun.target.position.copy(berg.position);
