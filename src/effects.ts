@@ -48,6 +48,36 @@ export class Particles {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
+  /** Emit particles in a cone around `dir` (world, needn't be normalized). */
+  spray(
+    at: THREE.Vector3,
+    dir: THREE.Vector3,
+    count: number,
+    color: number,
+    speed: number,
+    size: number,
+    spread: number,
+  ): void {
+    this.color.set(color);
+    const d = dir.clone().normalize();
+    for (let n = 0; n < count; n++) {
+      const i = this.next;
+      this.next = (this.next + 1) % MAX;
+      this.pos[i]!.copy(at);
+      const s = speed * (0.6 + Math.random() * 0.4);
+      this.vel[i]!.set(
+        d.x + (Math.random() - 0.5) * spread,
+        d.y + (Math.random() - 0.5) * spread + 0.25,
+        d.z + (Math.random() - 0.5) * spread,
+      ).multiplyScalar(s);
+      this.age[i] = 0;
+      this.life[i] = 0.4 + Math.random() * 0.5;
+      this.size[i] = size * (0.5 + Math.random() * 0.7);
+      this.mesh.setColorAt(i, this.color);
+    }
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
   update(dt: number, t: number): void {
     for (let i = 0; i < MAX; i++) {
       const a = (this.age[i]! += dt) / this.life[i]!;

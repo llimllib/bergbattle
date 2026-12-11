@@ -1,6 +1,6 @@
 import type { Enemy } from "./enemies";
 import type { Spawner } from "./spawner";
-import { TOWER_STATS, type TowerKind } from "./towers";
+import { TOWER_INFO, TOWER_ORDER, type TowerKind } from "./towers";
 
 const RADAR_RANGE = 100;
 
@@ -22,34 +22,49 @@ export class Hud {
   private readonly gameOverText = el("gameover-text");
   private readonly radar = el<HTMLCanvasElement>("radar");
   private readonly radarCtx: CanvasRenderingContext2D;
-  private readonly tools: HTMLButtonElement[];
+  private readonly tools: HTMLButtonElement[] = [];
+  private readonly toolInfo = el("toolinfo");
+  private hoveredTool: TowerKind | null = null;
   private toastTimer = 0;
 
   constructor(onTool: (kind: TowerKind) => void, onRestart: () => void) {
     const ctx = this.radar.getContext("2d");
     if (!ctx) throw new Error("no 2d context");
     this.radarCtx = ctx;
-    this.tools = [...document.querySelectorAll<HTMLButtonElement>(".tool")];
-    for (const b of this.tools) {
-      const kind = b.dataset["kind"] as TowerKind;
-      const s = TOWER_STATS[kind];
-      b.querySelector("span")!.textContent = `${s.cost} fish · range ${s.range}`;
+    const palette = el("palette");
+    TOWER_ORDER.forEach((kind, i) => {
+      const info = TOWER_INFO[kind];
+      const b = document.createElement("button");
+      b.className = "tool";
+      b.dataset["kind"] = kind;
+      b.innerHTML = `<span class="key">${i + 1}</span><b>${info.name}</b>🐟 ${info.cost}`;
+      palette.append(b);
+      this.tools.push(b);
+      b.addEventListener("pointerenter", () => (this.hoveredTool = kind));
+      b.addEventListener("pointerleave", () => (this.hoveredTool = null));
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         onTool(kind);
       });
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
-    }
+    });
     el("restart").addEventListener("click", onRestart);
   }
 
-  setControls(atHelm: boolean): void {
-    this.controls.innerHTML = atHelm
-      ? "<kbd>A</kbd>/<kbd>D</kbd> turn the wheel &nbsp; <kbd>W</kbd>/<kbd>S</kbd> throttle &nbsp; <kbd>Space</kbd> all stop<br>" +
-        "<kbd>E</kbd> leave the helm &nbsp; <kbd>N</kbd> next wave now &nbsp; scroll to zoom"
-      : "<kbd>W</kbd>/<kbd>S</kbd> waddle &nbsp; <kbd>A</kbd>/<kbd>D</kbd> turn &nbsp; <kbd>E</kbd> take the wheel<br>" +
-        "<kbd>1</kbd>/<kbd>2</kbd> pick a defense, click deck to build, right-click to sell, <kbd>Esc</kbd> cancel<br>" +
+  setControls(mode: "walk" | "helm" | "harpoon"): void {
+    if (mode === "harpoon") {
+      this.controls.innerHTML =
+        "Mouse to aim &nbsp; <b>click</b> to fire &nbsp; <kbd>E</kbd> leave the harpoon<br>" +
         "<kbd>N</kbd> next wave now &nbsp; scroll to zoom";
+      return;
+    }
+    this.controls.innerHTML =
+      mode === "helm"
+        ? "<kbd>A</kbd>/<kbd>D</kbd> turn the wheel &nbsp; <kbd>W</kbd>/<kbd>S</kbd> throttle &nbsp; <kbd>Space</kbd> all stop<br>" +
+          "<kbd>E</kbd> leave the helm &nbsp; <kbd>N</kbd> next wave now &nbsp; scroll to zoom"
+        : "<kbd>W</kbd>/<kbd>S</kbd> waddle &nbsp; <kbd>A</kbd>/<kbd>D</kbd> turn &nbsp; <kbd>E</kbd> take the wheel / man a harpoon<br>" +
+          "<kbd>1</kbd>–<kbd>8</kbd> pick a defense, click deck to build, right-click to sell, <kbd>Esc</kbd> cancel<br>" +
+          "<kbd>N</kbd> next wave now &nbsp; scroll to zoom";
   }
 
   setPrompt(text: string | null): void {
@@ -72,6 +87,8 @@ export class Hud {
       spawner: Spawner;
       enemiesLeft: number;
       selected: TowerKind | null;
+      /** Text about whatever's under the mouse on deck. */
+      hoverHint: string | null;
       heading: number;
       speed: number;
       throttle: number;
@@ -92,7 +109,18 @@ export class Hud {
     for (const b of this.tools) {
       const kind = b.dataset["kind"] as TowerKind;
       b.classList.toggle("selected", state.selected === kind);
-      b.classList.toggle("poor", state.fish < TOWER_STATS[kind].cost);
+      b.classList.toggle("poor", state.fish < TOWER_INFO[kind].cost);
+    }
+    const shown = this.hoveredTool ?? state.selected;
+    if (shown) {
+      const info = TOWER_INFO[shown];
+      this.toolInfo.style.display = "block";
+      this.toolInfo.textContent = `${info.name} (${info.cost} fish): ${info.blurb}`;
+    } else if (state.hoverHint) {
+      this.toolInfo.style.display = "block";
+      this.toolInfo.textContent = state.hoverHint;
+    } else {
+      this.toolInfo.style.display = "none";
     }
 
     const deg = ((((-state.heading * 180) / Math.PI) % 360) + 360) % 360;

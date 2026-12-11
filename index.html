@@ -116,10 +116,24 @@
         font-weight: 600;
         text-shadow: 0 1px 3px #0008;
         padding: 0 8px 6px 0;
-        min-width: 90px;
+        min-width: 70px;
+      }
+      #toolinfo {
+        position: fixed;
+        left: 16px;
+        bottom: 84px;
+        max-width: 520px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: #0006;
+        color: #fff;
+        font-size: 13px;
+        pointer-events: none;
+        display: none;
       }
       .tool {
-        width: 96px;
+        width: 84px;
+        min-height: 54px;
         padding: 6px;
         border-radius: 8px;
         border: 2px solid #fff4;
@@ -138,7 +152,13 @@
       }
       .tool b {
         display: block;
-        font-size: 13px;
+        font-size: 12px;
+        line-height: 1.2;
+      }
+      .tool .key {
+        float: right;
+        opacity: 0.7;
+        font-size: 11px;
       }
       #toast {
         position: fixed;
@@ -192,10 +212,9 @@
       <div id="hpbar"><div id="hpfill"></div></div>
     </div>
     <canvas id="radar" width="180" height="180"></canvas>
+    <div id="toolinfo"></div>
     <div id="palette">
       <div id="fish"></div>
-      <button class="tool" data-kind="blaster"><b>1 · Snowball Blaster</b><span></span></button>
-      <button class="tool" data-kind="cannon"><b>2 · Ice Cannon</b><span></span></button>
     </div>
     <div id="toast"></div>
     <div id="gameover">

@@ -24,6 +24,12 @@ function blob(
   return m;
 }
 
+export interface PenguinOptions {
+  /** Bandanna color. */
+  band?: number;
+  scale?: number;
+}
+
 export interface WalkInput {
   forward: number; // -1..1
   turn: number; // -1..1, positive = turn right
@@ -45,11 +51,14 @@ export class Penguin {
   private walkPhase = 0;
   private walkAmount = 0;
   private grip = 0;
+  /** 0 = standing, 1 = belly-sliding. */
+  slide = 0;
 
-  constructor() {
+  constructor(opts: PenguinOptions = {}) {
     const black = mat(BLACK, 0.45);
     const white = mat(WHITE, 0.7);
     const orange = mat(ORANGE, 0.8);
+    const band = mat(opts.band ?? ORANGE, 0.8);
     const beak = mat(BEAK, 0.4);
 
     this.root.add(this.body);
@@ -83,7 +92,9 @@ export class Penguin {
     this.footR = blob(orange, 1, [-0.16, 0.04, 0.14], [0.12, 0.045, 0.2]);
     this.root.add(this.footL, this.footR);
 
-    this.buildBandanna(orange);
+    this.buildBandanna(band);
+    this.root.scale.setScalar(opts.scale ?? 1);
+    this.root.rotation.order = "YXZ";
 
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = true;
@@ -133,6 +144,28 @@ export class Penguin {
     this.walkAmount += (moving - this.walkAmount) * Math.min(1, dt * 10);
   }
 
+  /** Walk (or slide) toward a deck spot. Returns true once there. */
+  steerTo(dt: number, target: THREE.Vector3, speed: number): boolean {
+    const dx = target.x - this.local.x;
+    const dz = target.z - this.local.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.15) {
+      this.walkAmount += (0 - this.walkAmount) * Math.min(1, dt * 10);
+      return true;
+    }
+    const step = Math.min(d, speed * dt);
+    this.local.x += (dx / d) * step;
+    this.local.z += (dz / d) * step;
+    this.faceToward(dt, Math.atan2(dx, dz));
+    this.walkAmount += (1 - this.walkAmount) * Math.min(1, dt * 10);
+    return false;
+  }
+
+  faceToward(dt: number, yaw: number): void {
+    const d = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
+    this.yaw += d * Math.min(1, dt * 10);
+  }
+
   /** Glide toward a spot and face a direction (e.g. taking the helm). */
   settleAt(dt: number, target: THREE.Vector3, yaw: number): void {
     const k = Math.min(1, dt * 8);
@@ -148,6 +181,9 @@ export class Penguin {
   animate(dt: number, t: number, gripping: boolean, wind: number): void {
     this.root.position.copy(this.local);
     this.root.rotation.y = this.yaw;
+    // Belly slide: tip forward onto the belly, flippers swept back.
+    this.root.rotation.x = this.slide * 1.35;
+    this.root.position.y += this.slide * 0.35 * this.root.scale.y;
 
     this.walkPhase += dt * 11 * this.walkAmount;
     const w = this.walkAmount;

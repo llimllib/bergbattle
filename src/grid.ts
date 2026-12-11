@@ -1,4 +1,5 @@
 import type { Iceberg } from "./iceberg";
+import type { Placement } from "./towers";
 
 export const CELL = 2;
 const EDGE_MARGIN = 0.3;
@@ -48,6 +49,32 @@ export class BuildGrid<T> {
     const nx = Math.max(Math.abs(hx - x) - h, 0);
     const nz = Math.max(Math.abs(hz - z) - h, 0);
     return Math.hypot(nx, nz) > HELM_CLEARANCE;
+  }
+
+  /** Whether the cell is in the outermost band of buildable cells. */
+  onRim(c: Cell): boolean {
+    const { x, z } = this.center(c);
+    const deckR = this.berg.radiusAt(Math.atan2(z, x)) * 0.95 - EDGE_MARGIN;
+    return Math.hypot(x, z) > deckR - CELL * 1.6;
+  }
+
+  /** Rim cells within 45° of the bow (+Z). */
+  onBow(c: Cell): boolean {
+    const { x, z } = this.center(c);
+    return this.onRim(c) && Math.abs(Math.atan2(x, z)) < Math.PI / 4;
+  }
+
+  allows(c: Cell, placement: Placement): boolean {
+    if (!this.onDeck(c)) return false;
+    if (placement === "rim") return this.onRim(c);
+    if (placement === "bow") return this.onBow(c);
+    return true;
+  }
+
+  /** Yaw that points local +Z outward from the berg's center through this cell. */
+  outwardYaw(c: Cell): number {
+    const { x, z } = this.center(c);
+    return Math.atan2(x, z);
   }
 
   get(c: Cell): T | undefined {

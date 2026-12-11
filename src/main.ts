@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Builder } from "./build";
+import { Builder, sellValue } from "./build";
 import { ChaseCamera } from "./camera";
 import { Particles } from "./effects";
 import { Enemy, separate } from "./enemies";
@@ -11,6 +11,7 @@ import { Penguin } from "./penguin";
 import { Projectiles } from "./projectiles";
 import { Floes, Wake, buildSky } from "./scenery";
 import { Spawner } from "./spawner";
+import { HARPOON_RANGE, type HarpoonStation, TOWER_ORDER, type TowerContext } from "./towers";
 
 const HELM_REACH = 2.2;
 const BERG_MAX_HP = 100;
@@ -76,6 +77,9 @@ const spawner = new Spawner();
 const enemies: Enemy[] = [];
 
 let atHelm = false;
+let manning: HarpoonStation | null = null;
+/** Camera yaw (berg-relative) frozen while manning, so aiming doesn't swing the view. */
+let manningViewYaw = 0;
 let fish = STARTING_FISH;
 let bergHp = BERG_MAX_HP;
 let gameOver = false;
@@ -84,7 +88,19 @@ const hud = new Hud(
   (kind) => builder.select(kind),
   () => location.reload(),
 );
-hud.setControls(atHelm);
+hud.setControls("walk");
+
+const reticle = new THREE.Mesh(
+  new THREE.RingGeometry(0.8, 1.1, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({
+    color: 0xff7a1a,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  }),
+);
+reticle.visible = false;
+scene.add(reticle);
 
 window.addEventListener("resize", () => {
   chase.camera.aspect = window.innerWidth / window.innerHeight;
@@ -103,6 +119,13 @@ canvas.addEventListener("pointerleave", () => builder.setPointer(-9, -9));
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   if (gameOver) return;
+  if (manning) {
+    if (e.button === 0) {
+      const shot = manning.tryFire();
+      if (shot) projectiles.fire(shot);
+    }
+    return;
+  }
   const result =
     e.button === 2 ? builder.trySell(penguin.local) : builder.tryPlace(penguin.local, fish);
   if (!result) return;
@@ -118,23 +141,67 @@ const timer = new THREE.Timer();
 timer.connect(document);
 
 function handleKeys(): void {
-  if (input.tapped("Digit1")) builder.select("blaster");
-  if (input.tapped("Digit2")) builder.select("cannon");
+  TOWER_ORDER.forEach((kind, i) => {
+    if (input.tapped(`Digit${i + 1}`)) builder.select(kind);
+  });
   if (input.tapped("Escape")) builder.selected = null;
   if (input.tapped("KeyN")) spawner.callNext();
   if (gameOver && input.tapped("KeyR")) location.reload();
 }
 
+function leaveStation(): void {
+  atHelm = false;
+  if (manning) manning.manned = false;
+  manning = null;
+  reticle.visible = false;
+  hud.setControls("walk");
+}
+
+/** The harpoon the penguin would man with E, if it's closer than the helm. */
+function harpoonInReach(): HarpoonStation | null {
+  const harpoon = builder.harpoonNear(penguin.local, HELM_REACH);
+  if (!harpoon) return null;
+  const helmDist = penguin.local.distanceTo(berg.helmPos);
+  return penguin.local.distanceTo(harpoon.root.position) < helmDist ? harpoon : null;
+}
+
 function updatePlayer(dt: number, t: number): void {
   const nearHelm = penguin.local.distanceTo(berg.helmPos) < HELM_REACH;
-  if (input.tapped("KeyE") && (atHelm || nearHelm)) {
-    atHelm = !atHelm;
-    hud.setControls(atHelm);
+  const harpoon = atHelm || manning ? null : harpoonInReach();
+  if (input.tapped("KeyE")) {
+    if (atHelm || manning) {
+      leaveStation();
+    } else if (harpoon) {
+      manning = harpoon;
+      manning.manned = true;
+      manningViewYaw = penguin.yaw;
+      builder.selected = null;
+      hud.setControls("harpoon");
+    } else if (nearHelm) {
+      atHelm = true;
+      hud.setControls("helm");
+    }
   }
   const fwd = input.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]);
   const turn = input.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]);
 
-  if (atHelm) {
+  if (manning) {
+    const aim = builder.pointerOnWater();
+    manning.setAim(aim);
+    if (aim) {
+      const from = manning.root.getWorldPosition(tmp);
+      const inRange = Math.hypot(aim.x - from.x, aim.z - from.z) <= HARPOON_RANGE;
+      reticle.visible = true;
+      reticle.position.set(aim.x, 0.6, aim.z);
+      (reticle.material as THREE.MeshBasicMaterial).color.set(
+        !inRange ? 0xff4444 : manning.ready ? 0xff7a1a : 0x888888,
+      );
+    } else {
+      reticle.visible = false;
+    }
+    penguin.settleAt(dt, manning.standPoint(new THREE.Vector3()), manning.gunYaw);
+    berg.update(dt, t, null);
+  } else if (atHelm) {
     penguin.settleAt(dt, berg.helmStand, 0);
     berg.update(dt, t, { throttle: fwd, steer: turn, allStop: input.tapped("Space") });
   } else {
@@ -147,8 +214,17 @@ function updatePlayer(dt: number, t: number): void {
     if (d < 0.85 && d > 1e-4) penguin.local.addScaledVector(tmp, (0.85 - d) / d);
     berg.update(dt, t, null);
   }
-  penguin.animate(dt, t, atHelm, Math.abs(berg.speed) + (atHelm ? 0 : Math.abs(fwd) * 2));
-  hud.setPrompt(!atHelm && nearHelm ? "Press E to take the iceberg wheel" : null);
+  const busy = atHelm || manning !== null;
+  penguin.animate(dt, t, busy, Math.abs(berg.speed) + (busy ? 0 : Math.abs(fwd) * 2));
+  hud.setPrompt(
+    busy
+      ? null
+      : harpoon
+        ? "Press E to man the harpoon"
+        : nearHelm
+          ? "Press E to take the iceberg wheel"
+          : null,
+  );
 }
 
 function updateCombat(dt: number, t: number): void {
@@ -167,18 +243,29 @@ function updateCombat(dt: number, t: number): void {
   separate(enemies);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i]!;
-    if (e.alive && e.latched) bergHp -= e.stats.dps * dt;
+    if (e.alive && e.latched) bergHp -= e.stats.dps * e.slow * dt;
     if (!e.update(dt, t, berg, chase.camera)) {
       scene.remove(e.root);
       enemies.splice(i, 1);
     }
   }
 
-  for (const tower of builder.towers) {
-    const shot = tower.update(dt, enemies, berg.heading);
-    if (shot) projectiles.fire(shot);
-  }
-  for (const e of projectiles.update(dt, enemies)) {
+  const ctx: TowerContext = {
+    dt,
+    t,
+    enemies,
+    berg,
+    particles,
+    fire: (shot) => projectiles.fire(shot),
+    addFish: (n) => (fish += n),
+  };
+  for (const tower of builder.towers) tower.update(ctx);
+  projectiles.update(dt, enemies);
+
+  // Pay out for kills, whatever caused them.
+  for (const e of enemies) {
+    if (e.alive || e.rewarded) continue;
+    e.rewarded = true;
     fish += e.stats.reward;
     particles.burst(e.pos, 20, 0x8fd0ff, 5, 0.2);
   }
@@ -188,6 +275,12 @@ function updateCombat(dt: number, t: number): void {
     bergHp = 0;
     hud.showGameOver(Math.max(0, spawner.wave - 1));
   }
+}
+
+function hoverHint(): string | null {
+  const t = builder.hovered;
+  if (!t) return null;
+  return `${t.info.name}: ${t.info.blurb} Right-click to sell for ${sellValue(t)} fish.`;
 }
 
 function frame(time: number): void {
@@ -204,9 +297,9 @@ function frame(time: number): void {
   berg.root.updateMatrixWorld();
   penguin.root.getWorldPosition(tmp);
   chase.zoomBy(input.zoom);
-  const viewYaw = berg.heading + penguin.yaw;
+  const viewYaw = berg.heading + (manning ? manningViewYaw : penguin.yaw);
   chase.update(dt, tmp, viewYaw);
-  builder.update(penguin.local, fish);
+  builder.update(penguin.local, fish, !manning && !gameOver);
 
   const back = berg.radiusAt(-Math.PI / 2);
   berg.root.localToWorld(stern.set(0, 0, -back - 2));
@@ -228,6 +321,7 @@ function frame(time: number): void {
     spawner,
     enemiesLeft: enemies.filter((e) => e.alive).length + spawner.remainingToSpawn,
     selected: builder.selected,
+    hoverHint: hoverHint(),
     heading: berg.heading,
     speed: berg.speed,
     throttle: berg.throttle,
@@ -255,6 +349,12 @@ if (import.meta.env.DEV) {
       spawner,
       enemies,
       addFish: (n: number) => (fish += n),
+      spawn: (kind: "raft" | "kayak", x: number, z: number) => {
+        const e = new Enemy(kind, new THREE.Vector3(x, 0, z));
+        enemies.push(e);
+        scene.add(e.root);
+        return e;
+      },
     },
   });
 }

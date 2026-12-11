@@ -1,26 +1,31 @@
 import * as THREE from "three";
-import type { Enemy } from "./enemies";
+import type { ShotLook } from "../projectiles";
+import {
+  Tower,
+  type TowerContext,
+  clearIce,
+  orange,
+  pickTarget,
+  shadow,
+  snow,
+  turnToward,
+  yawTo,
+} from "./base";
 
-export type TowerKind = "blaster" | "cannon";
-
-export interface TowerStats {
-  name: string;
-  cost: number;
+interface TurretStats {
   range: number;
-  reload: number; // seconds between shots
+  reload: number;
   damage: number;
-  /** Radius around the impact point that takes damage. */
   splash: number;
   /** Flight time = base + distance * perUnit. Longer = higher arc. */
   flightBase: number;
   flightPerUnit: number;
-  turnSpeed: number; // rad/s
+  turnSpeed: number;
+  look: ShotLook;
 }
 
-export const TOWER_STATS: Record<TowerKind, TowerStats> = {
+const STATS: Record<"blaster" | "cannon", TurretStats> = {
   blaster: {
-    name: "Snowball Blaster",
-    cost: 5,
     range: 22,
     reload: 0.4,
     damage: 1,
@@ -28,10 +33,9 @@ export const TOWER_STATS: Record<TowerKind, TowerStats> = {
     flightBase: 0.15,
     flightPerUnit: 1 / 32,
     turnSpeed: 5,
+    look: "snowball",
   },
   cannon: {
-    name: "Ice Cannon",
-    cost: 12,
     range: 38,
     reload: 2.4,
     damage: 6,
@@ -39,115 +43,75 @@ export const TOWER_STATS: Record<TowerKind, TowerStats> = {
     flightBase: 0.8,
     flightPerUnit: 1 / 40,
     turnSpeed: 1.6,
+    look: "shard",
   },
 };
 
-export interface Shot {
-  kind: TowerKind;
-  from: THREE.Vector3;
-  to: THREE.Vector3;
-  flightTime: number;
-}
-
-export class Tower {
-  readonly root = new THREE.Group();
-  readonly stats: TowerStats;
+/** Auto-aiming tower that lobs ballistic shots, leading its target. */
+export class BallisticTurret extends Tower {
+  private readonly stats: TurretStats;
   private readonly turret: THREE.Group;
   private readonly barrel: THREE.Object3D;
   private readonly muzzle: THREE.Object3D;
+  private readonly barrelRest: number;
   private cooldown = 0;
   private recoil = 0;
-  /** Turret yaw relative to the berg. */
   private yaw = 0;
-  private readonly worldPos = new THREE.Vector3();
 
-  constructor(readonly kind: TowerKind) {
-    this.stats = TOWER_STATS[kind];
-    const m = buildTowerModel(kind);
+  constructor(kind: "blaster" | "cannon") {
+    super(kind);
+    this.stats = STATS[kind];
+    const m = kind === "blaster" ? buildBlaster() : buildCannon();
     this.turret = m.turret;
     this.barrel = m.barrel;
     this.muzzle = m.muzzle;
+    this.barrelRest = m.barrel.position.z;
     this.root.add(m.root);
   }
 
-  /** Aim at the best target in range and maybe fire. `bergHeading` converts world yaw to local. */
-  update(dt: number, enemies: readonly Enemy[], bergHeading: number): Shot | null {
-    this.cooldown -= dt;
-    this.recoil = Math.max(0, this.recoil - dt * 4);
+  update(ctx: TowerContext): void {
+    const s = this.stats;
+    this.cooldown -= ctx.dt;
+    this.recoil = Math.max(0, this.recoil - ctx.dt * 4);
     this.barrel.position.z = this.barrelRest - this.recoil * 0.3;
 
-    this.root.getWorldPosition(this.worldPos);
-    const target = this.pickTarget(enemies);
-    if (!target) return null;
+    this.refreshWorldPos();
+    const target = pickTarget(ctx.enemies, this.worldPos, s.range);
+    if (!target) return;
 
-    const s = this.stats;
     const dist = Math.hypot(target.pos.x - this.worldPos.x, target.pos.z - this.worldPos.z);
     const flight = s.flightBase + dist * s.flightPerUnit;
-    // Lead the target.
     const aim = target.pos.clone().addScaledVector(target.vel, flight);
     aim.y = target.pos.y + 0.6;
 
-    const wantYaw = Math.atan2(aim.x - this.worldPos.x, aim.z - this.worldPos.z) - bergHeading;
-    const diff = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));
-    this.yaw += THREE.MathUtils.clamp(diff, -s.turnSpeed * dt, s.turnSpeed * dt);
-    this.turret.rotation.y = this.yaw;
+    const want = this.toLocalYaw(ctx, yawTo(this.worldPos, aim));
+    const [yaw, diff] = turnToward(this.yaw, want, s.turnSpeed * ctx.dt);
+    this.yaw = yaw;
+    this.turret.rotation.y = yaw;
 
-    if (this.cooldown > 0 || Math.abs(diff) > 0.15) return null;
+    if (this.cooldown > 0 || Math.abs(diff) > 0.15) return;
     this.cooldown = s.reload;
     this.recoil = 1;
-    const from = this.muzzle.getWorldPosition(new THREE.Vector3());
-    return { kind: this.kind, from, to: aim, flightTime: flight };
-  }
-
-  private get barrelRest(): number {
-    return (this.barrel.userData["rest"] as number | undefined) ?? 0;
-  }
-
-  /** Prefer enemies already chewing on the berg, then the closest. */
-  private pickTarget(enemies: readonly Enemy[]): Enemy | null {
-    let best: Enemy | null = null;
-    let bestScore = Infinity;
-    const r2 = this.stats.range * this.stats.range;
-    for (const e of enemies) {
-      if (!e.alive) continue;
-      const dx = e.pos.x - this.worldPos.x;
-      const dz = e.pos.z - this.worldPos.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > r2) continue;
-      const score = d2 - (e.latched ? 1e4 : 0);
-      if (score < bestScore) {
-        bestScore = score;
-        best = e;
-      }
-    }
-    return best;
+    ctx.fire({
+      from: this.muzzle.getWorldPosition(new THREE.Vector3()),
+      to: aim,
+      flightTime: flight,
+      damage: s.damage,
+      splash: s.splash,
+      look: s.look,
+    });
   }
 }
 
-const snow = () =>
-  new THREE.MeshStandardMaterial({ color: 0xeef5fa, roughness: 0.8, flatShading: true });
-const clearIce = () =>
-  new THREE.MeshStandardMaterial({
-    color: 0xa9def7,
-    roughness: 0.15,
-    transparent: true,
-    opacity: 0.9,
-    emissive: 0x1d5a7a,
-    emissiveIntensity: 0.3,
-  });
-const orange = () => new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6 });
-
-export function buildTowerModel(kind: TowerKind): {
+interface TurretModel {
   root: THREE.Group;
   turret: THREE.Group;
   barrel: THREE.Object3D;
   muzzle: THREE.Object3D;
-} {
-  return kind === "blaster" ? buildBlaster() : buildCannon();
 }
 
 /** Packed-snow base, rotating turret with a hopper of snowballs and a stubby barrel. */
-function buildBlaster() {
+function buildBlaster(): TurretModel {
   const root = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.95, 0.6, 10), snow());
   base.position.y = 0.3;
@@ -182,9 +146,9 @@ function buildBlaster() {
 
   const barrel = new THREE.Group();
   barrel.position.set(0, 0.35, 0.35);
-  barrel.userData["rest"] = 0.35;
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.9, 10, 1, true), clearIce());
-  (tube.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  const tubeMat = clearIce();
+  tubeMat.side = THREE.DoubleSide;
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.9, 10, 1, true), tubeMat);
   tube.rotation.x = Math.PI / 2 - 0.15;
   tube.position.z = 0.4;
   barrel.add(tube);
@@ -201,7 +165,7 @@ function buildBlaster() {
 }
 
 /** Heavy ice block base and a thick clear-ice barrel pitched up for long lobs. */
-function buildCannon() {
+function buildCannon(): TurretModel {
   const root = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 1.7), snow());
   base.position.y = 0.25;
@@ -234,7 +198,6 @@ function buildCannon() {
   pitch.rotation.x = -0.6;
   turret.add(pitch);
   const barrel = new THREE.Group();
-  barrel.userData["rest"] = 0;
   pitch.add(barrel);
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.9, 12), clearIce());
   tube.rotation.x = Math.PI / 2;
@@ -254,13 +217,4 @@ function buildCannon() {
 
   shadow(root);
   return { root, turret, barrel, muzzle };
-}
-
-function shadow(g: THREE.Object3D): void {
-  g.traverse((o) => {
-    if (o instanceof THREE.Mesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-  });
 }

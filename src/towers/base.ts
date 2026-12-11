@@ -1,0 +1,208 @@
+import * as THREE from "three";
+import type { Particles } from "../effects";
+import type { Enemy } from "../enemies";
+import type { Iceberg } from "../iceberg";
+import type { Shot } from "../projectiles";
+
+export type TowerKind =
+  | "blaster"
+  | "cannon"
+  | "frost"
+  | "chute"
+  | "prow"
+  | "fishery"
+  | "harpoon"
+  | "barracks";
+
+/** Where on the deck a tower may be built. */
+export type Placement = "deck" | "rim" | "bow";
+
+export interface TowerInfo {
+  name: string;
+  cost: number;
+  placement: Placement;
+  /** Shown as a ring while placing/hovering; 0 = none. */
+  range: number;
+  blurb: string;
+}
+
+/** Palette order; also the number keys 1–8. */
+export const TOWER_ORDER: readonly TowerKind[] = [
+  "blaster",
+  "cannon",
+  "frost",
+  "chute",
+  "prow",
+  "fishery",
+  "harpoon",
+  "barracks",
+];
+
+export const TOWER_INFO: Record<TowerKind, TowerInfo> = {
+  blaster: {
+    name: "Snowball Blaster",
+    cost: 5,
+    placement: "deck",
+    range: 22,
+    blurb: "Rapid snowballs at short range.",
+  },
+  cannon: {
+    name: "Ice Cannon",
+    cost: 12,
+    placement: "deck",
+    range: 38,
+    blurb: "Slow, long-range ice lobs that splash.",
+  },
+  frost: {
+    name: "Frost Sprayer",
+    cost: 8,
+    placement: "deck",
+    range: 11,
+    blurb: "Cone of freezing mist. Slows raiders and their gnawing.",
+  },
+  chute: {
+    name: "Avalanche Chute",
+    cost: 10,
+    placement: "rim",
+    range: 7,
+    blurb: "Rim only. Dumps snow on raiders at the hull and knocks them off.",
+  },
+  prow: {
+    name: "Spiked Prow",
+    cost: 10,
+    placement: "bow",
+    range: 0,
+    blurb: "Front rim only. Ram raiders at speed; spikes hurt raiders clinging to the bow.",
+  },
+  fishery: {
+    name: "Fishing Hole",
+    cost: 8,
+    placement: "deck",
+    range: 0,
+    blurb: "Catches a fish every 7s, twice as fast while sailing.",
+  },
+  harpoon: {
+    name: "Harpoon Station",
+    cost: 15,
+    placement: "deck",
+    range: 45,
+    blurb: "Press E to man it, aim with the mouse, click to fire. Idle when unmanned.",
+  },
+  barracks: {
+    name: "Snow Fort Barracks",
+    cost: 45,
+    placement: "deck",
+    range: 0,
+    blurb: "Pricey! Trains 3 penguin troops who slide to the edge and pelt raiders.",
+  },
+};
+
+export interface TowerContext {
+  dt: number;
+  t: number;
+  enemies: readonly Enemy[];
+  berg: Iceberg;
+  particles: Particles;
+  fire(shot: Shot): void;
+  addFish(n: number, at: THREE.Vector3): void;
+}
+
+export abstract class Tower {
+  readonly root = new THREE.Group();
+  readonly info: TowerInfo;
+  protected readonly worldPos = new THREE.Vector3();
+
+  constructor(readonly kind: TowerKind) {
+    this.info = TOWER_INFO[kind];
+  }
+
+  abstract update(ctx: TowerContext): void;
+
+  /** Called when the tower is sold. */
+  dispose(): void {}
+
+  protected refreshWorldPos(): void {
+    this.root.getWorldPosition(this.worldPos);
+  }
+
+  /** World yaw of the tower's local +Z (ignoring the berg's pitch/roll). */
+  protected worldYaw(ctx: TowerContext): number {
+    return ctx.berg.heading + this.root.rotation.y;
+  }
+
+  /** Convert a world yaw into this tower's local yaw. */
+  protected toLocalYaw(ctx: TowerContext, worldYaw: number): number {
+    return worldYaw - this.worldYaw(ctx);
+  }
+}
+
+/** Closest living enemy in range, preferring ones already gnawing on the berg. */
+export function pickTarget(
+  enemies: readonly Enemy[],
+  from: THREE.Vector3,
+  range: number,
+): Enemy | null {
+  let best: Enemy | null = null;
+  let bestScore = Infinity;
+  const r2 = range * range;
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const dx = e.pos.x - from.x;
+    const dz = e.pos.z - from.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > r2) continue;
+    const score = d2 - (e.latched ? 1e4 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  return best;
+}
+
+export function yawTo(from: THREE.Vector3, to: THREE.Vector3): number {
+  return Math.atan2(to.x - from.x, to.z - from.z);
+}
+
+/** Rotate `current` toward `target` by at most `maxStep`; returns [newYaw, remainingDiff]. */
+export function turnToward(current: number, target: number, maxStep: number): [number, number] {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  const next = current + THREE.MathUtils.clamp(diff, -maxStep, maxStep);
+  return [next, diff];
+}
+
+export const snow = () =>
+  new THREE.MeshStandardMaterial({ color: 0xeef5fa, roughness: 0.8, flatShading: true });
+export const clearIce = () =>
+  new THREE.MeshStandardMaterial({
+    color: 0xa9def7,
+    roughness: 0.15,
+    transparent: true,
+    opacity: 0.9,
+    emissive: 0x1d5a7a,
+    emissiveIntensity: 0.3,
+  });
+export const orange = () => new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6 });
+export const std = (color: number, roughness = 0.7) =>
+  new THREE.MeshStandardMaterial({ color, roughness, flatShading: true });
+
+export function mesh(
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  pos: [number, number, number] = [0, 0, 0],
+  rot: [number, number, number] = [0, 0, 0],
+): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...pos);
+  m.rotation.set(...rot);
+  return m;
+}
+
+export function shadow(g: THREE.Object3D): void {
+  g.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+}

@@ -27,7 +27,15 @@ export class Enemy {
   /** Once latched, the enemy rides along with the berg at this local polar position. */
   latched: { angle: number; dist: number } | null = null;
   dying = 0;
+  /** Set once the kill reward has been paid out. */
+  rewarded = false;
+  /** Speed (and latched damage) multiplier from frost; 1 = normal. */
+  slow = 1;
+  private slowTimer = 0;
+  /** While stunned the enemy drifts instead of steering. */
+  private stun = 0;
   private hitPulse = 0;
+  private readonly frost: THREE.Mesh;
   private readonly model: THREE.Group;
   private readonly paddle: THREE.Object3D | null;
   private readonly hpBar: THREE.Mesh;
@@ -44,6 +52,21 @@ export class Enemy {
     this.model = built.model;
     this.paddle = built.paddle;
     this.root.add(this.model);
+
+    this.frost = new THREE.Mesh(
+      new THREE.RingGeometry(this.stats.radius * 0.6, this.stats.radius * 1.3, 24).rotateX(
+        -Math.PI / 2,
+      ),
+      new THREE.MeshBasicMaterial({
+        color: 0xc8f0ff,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+      }),
+    );
+    this.frost.position.y = 0.05;
+    this.frost.visible = false;
+    this.root.add(this.frost);
 
     const bg = new THREE.Mesh(
       new THREE.PlaneGeometry(1.6, 0.18),
@@ -66,11 +89,28 @@ export class Enemy {
     return this.hp > 0;
   }
 
-  damage(n: number): void {
-    if (!this.alive) return;
+  /** Returns true if this hit killed the enemy. */
+  damage(n: number): boolean {
+    if (!this.alive) return false;
     this.hp -= n;
     this.hitPulse = 1;
     this.hpGroup.visible = true;
+    return !this.alive;
+  }
+
+  /** Slow to `factor` of normal speed for `seconds`. The strongest active slow wins. */
+  applySlow(factor: number, seconds: number): void {
+    this.slow = Math.min(this.slow, factor);
+    this.slowTimer = Math.max(this.slowTimer, seconds);
+  }
+
+  /** Shove the enemy (off the hull if latched) along a world XZ direction. */
+  knockback(dirX: number, dirZ: number, impulse: number, stunSeconds: number): void {
+    if (!this.alive) return;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    this.latched = null;
+    this.vel.set((dirX / len) * impulse, 0, (dirZ / len) * impulse);
+    this.stun = Math.max(this.stun, stunSeconds);
   }
 
   /** Returns false once fully sunk and ready to be removed. */
@@ -85,7 +125,15 @@ export class Enemy {
       return this.dying < 2;
     }
 
-    if (this.latched) {
+    this.slowTimer -= dt;
+    if (this.slowTimer <= 0) this.slow = 1;
+    this.frost.visible = this.slow < 1;
+    this.stun = Math.max(0, this.stun - dt);
+
+    if (this.stun > 0) {
+      this.vel.multiplyScalar(Math.exp(-1.2 * dt));
+      this.pos.addScaledVector(this.vel, dt);
+    } else if (this.latched) {
       const a = berg.heading + this.latched.angle;
       this.pos.x = berg.position.x + Math.sin(a) * this.latched.dist;
       this.pos.z = berg.position.z + Math.cos(a) * this.latched.dist;
@@ -102,7 +150,9 @@ export class Enemy {
         this.latched = { angle: localAngle, dist: edge };
         this.vel.set(0, 0, 0);
       } else {
-        const desired = new THREE.Vector3(dx / d, 0, dz / d).multiplyScalar(this.stats.speed);
+        const desired = new THREE.Vector3(dx / d, 0, dz / d).multiplyScalar(
+          this.stats.speed * this.slow,
+        );
         this.vel.lerp(desired, 1 - Math.exp(-1.5 * dt));
         this.pos.addScaledVector(this.vel, dt);
         if (this.vel.lengthSq() > 0.01) this.root.rotation.y = Math.atan2(this.vel.x, this.vel.z);
