@@ -1,0 +1,41 @@
+[tools]
+node = "24"
+"npm:oxlint" = "1.97.0"
+"npm:oxfmt" = "0.82.0"
+
+[tasks.install]
+description = "Install JS dependencies"
+run = "npm install"
+
+[tasks.dev]
+description = "Run the dev server"
+run = "npx vite"
+
+[tasks.build]
+description = "Type-check and build the static site into dist/"
+depends = ["typecheck"]
+run = "npx vite build"
+
+[tasks.preview]
+description = "Serve the production build"
+run = "npx vite preview"
+
+[tasks.typecheck]
+description = "Static type check"
+run = "npx tsc --noEmit"
+
+[tasks.lint]
+description = "Lint with oxlint"
+run = "oxlint --deny-warnings src"
+
+[tasks.fmt]
+description = "Format with oxfmt"
+run = "oxfmt src"
+
+[tasks."fmt:check"]
+description = "Check formatting"
+run = "oxfmt --check src"
+
+[tasks.check]
+description = "All static checks"
+depends = ["typecheck", "lint", "fmt:check"]

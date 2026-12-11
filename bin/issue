@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Tiny SQLite-backed issue tracker for Bergbattle.
+#   bin/issue add "title" ["body"] [phase]   create an issue
+#   bin/issue list [open|closed|all]         list issues (default: open)
+#   bin/issue show ID                        show one issue + notes
+#   bin/issue note ID "text"                 append a note
+#   bin/issue start ID | close ID | reopen ID
+set -euo pipefail
+DB="$(cd "$(dirname "$0")/.." && pwd)/issues.db"
+
+sq() { sqlite3 -cmd ".timeout 2000" "$DB" "$@"; }
+esc() { printf '%s' "$1" | sed "s/'/''/g"; }
+
+sq <<'SQL'
+CREATE TABLE IF NOT EXISTS issues (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  phase INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_progress','closed')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER NOT NULL REFERENCES issues(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+SQL
+
+setstatus() { sq "UPDATE issues SET status='$2', updated_at=datetime('now') WHERE id=$1;"; echo "#$1 -> $2"; }
+
+cmd="${1:-list}"; shift || true
+case "$cmd" in
+  add)
+    sq -list -noheader "INSERT INTO issues(title, body, phase) VALUES('$(esc "$1")', '$(esc "${2:-}")', ${3:-1}); SELECT '#' || last_insert_rowid();" ;;
+  list)
+    case "${1:-open}" in
+      all) where="1=1" ;; closed) where="status='closed'" ;; *) where="status!='closed'" ;;
+    esac
+    sq -column -header "SELECT id, phase, status, title FROM issues WHERE $where ORDER BY phase, id;" ;;
+  show)
+    sq -line "SELECT * FROM issues WHERE id=$1;"
+    sq -list -noheader "SELECT '  [' || created_at || '] ' || body FROM notes WHERE issue_id=$1 ORDER BY id;" ;;
+  note)  sq "INSERT INTO notes(issue_id, body) VALUES($1, '$(esc "$2")');"; echo "noted on #$1" ;;
+  start) setstatus "$1" in_progress ;;
+  close) setstatus "$1" closed ;;
+  reopen) setstatus "$1" open ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac
