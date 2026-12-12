@@ -176,20 +176,6 @@ export class Builder {
     return this.raycaster.ray.intersectPlane(sea, new THREE.Vector3());
   }
 
-  /** Push a walker (berg-local) out of tower footprints. */
-  collide(p: THREE.Vector3, radius: number): void {
-    for (const t of this.towers) {
-      const dx = p.x - t.root.position.x;
-      const dz = p.z - t.root.position.z;
-      const d = Math.hypot(dx, dz);
-      const min = CELL * 0.45 + radius;
-      if (d < min && d > 1e-4) {
-        p.x += (dx / d) * (min - d);
-        p.z += (dz / d) * (min - d);
-      }
-    }
-  }
-
   private ghost(kind: TowerKind): THREE.Object3D {
     let g = this.ghosts.get(kind);
     if (!g) {

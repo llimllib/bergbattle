@@ -243,7 +243,6 @@ function updatePlayer(dt: number, t: number): void {
   } else {
     penguin.walk(dt, { forward: fwd, turn });
     berg.clampToDeck(penguin.local, 0.5);
-    builder.collide(penguin.local, 0.4);
     // Don't walk through the helm pedestal.
     tmp.subVectors(penguin.local, berg.helmPos).setY(0);
     const d = tmp.length();
