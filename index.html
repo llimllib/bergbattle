@@ -295,6 +295,53 @@
         line-height: 1;
         cursor: pointer;
       }
+      #cheat {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 50;
+        width: min(560px, 90vw);
+        padding: 16px 22px;
+        border-radius: 16px;
+        background: #2a0f4af2;
+        border: 3px solid #d9a6ff;
+        box-shadow: 0 20px 50px #000a;
+        color: #fff;
+        cursor: pointer;
+        animation: panel-in 0.25s ease-out;
+      }
+      #cheat h2 {
+        margin: 0 0 10px;
+        font-family: "Bungee", system-ui, sans-serif;
+        font-weight: 400;
+        font-size: 20px;
+        color: #e9c8ff;
+      }
+      #cheat ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #cheat li {
+        padding: 7px 0;
+        border-top: 1px solid #ffffff22;
+        font-size: 14px;
+      }
+      #cheat li span {
+        color: #ffcf5a;
+        font-weight: 700;
+      }
+      #cheat li p {
+        margin: 2px 0 0;
+        font-size: 12px;
+        opacity: 0.85;
+      }
+      .cheat-hint {
+        margin-top: 10px;
+        font-size: 12px;
+        opacity: 0.7;
+      }
       /* ---------- Title screen ---------- */
       #hud,
       #status,

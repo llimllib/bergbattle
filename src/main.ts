@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GameAudio } from "./audio";
 import { Builder, sellValue } from "./build";
 import { ChaseCamera } from "./camera";
+import { installCheats } from "./cheats";
 import { Footprints } from "./deck";
 import { Bolts, Particles, Shockwaves } from "./effects";
 import { Enemy, type EnemyKind, separate } from "./enemies";
@@ -524,6 +525,7 @@ function hoverHint(): string | null {
 }
 
 const progress = new Progress((msg) => hud.flash(msg));
+installCheats();
 window.addEventListener("pagehide", () => progress.flush());
 
 const title = new TitleScreen(
