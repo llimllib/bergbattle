@@ -53,6 +53,10 @@ export class Penguin {
   private grip = 0;
   /** 0 = standing, 1 = belly-sliding. */
   slide = 0;
+  /** Leaning back (radians), e.g. resting against a crag on the title screen. */
+  lean = 0;
+  private readonly openEyes: THREE.Object3D[] = [];
+  private readonly closedEyes: THREE.Object3D[] = [];
 
   constructor(opts: PenguinOptions = {}) {
     const black = mat(BLACK, 0.45);
@@ -66,10 +70,21 @@ export class Penguin {
     b.add(blob(black, 1, [0, 0.65, 0], [0.46, 0.62, 0.42]));
     b.add(blob(white, 1, [0, 0.6, 0.12], [0.38, 0.5, 0.33]));
     b.add(blob(black, 0.3, [0, 1.27, 0.02]));
+    const lidMat = mat(0xe8eef4, 0.6);
     for (const s of [-1, 1]) {
-      b.add(blob(white, 0.085, [s * 0.1, 1.31, 0.24]));
-      b.add(blob(mat(0x0a0a0a, 0.2), 0.045, [s * 0.105, 1.31, 0.31]));
-      b.add(blob(mat(0xffffff, 0.1), 0.014, [s * 0.105 + 0.015, 1.33, 0.35]));
+      const eye = new THREE.Group();
+      eye.add(blob(white, 0.085, [s * 0.1, 1.31, 0.24]));
+      eye.add(blob(mat(0x0a0a0a, 0.2), 0.045, [s * 0.105, 1.31, 0.31]));
+      eye.add(blob(mat(0xffffff, 0.1), 0.014, [s * 0.105 + 0.015, 1.33, 0.35]));
+      b.add(eye);
+      this.openEyes.push(eye);
+      // Closed: a sleepy little curve where the eye was.
+      const lid = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 6, 12, Math.PI), lidMat);
+      lid.position.set(s * 0.1, 1.315, 0.305);
+      lid.rotation.set(-0.25, s * 0.35, Math.PI);
+      lid.visible = false;
+      b.add(lid);
+      this.closedEyes.push(lid);
     }
     const beakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 10), beak);
     beakMesh.rotation.x = Math.PI / 2;
@@ -142,6 +157,11 @@ export class Penguin {
     this.local.z += Math.cos(this.yaw) * step;
     const moving = Math.min(1, Math.abs(input.forward) + Math.abs(input.turn) * 0.5);
     this.walkAmount += (moving - this.walkAmount) * Math.min(1, dt * 10);
+  }
+
+  setEyesClosed(closed: boolean): void {
+    for (const e of this.openEyes) e.visible = !closed;
+    for (const e of this.closedEyes) e.visible = closed;
   }
 
   /** Walk (or slide) toward a deck spot. Returns true once there. */
@@ -226,8 +246,10 @@ export class Penguin {
     this.root.position.copy(this.local);
     this.root.rotation.y = this.yaw;
     // Belly slide: tip forward onto the belly, flippers swept back.
-    this.root.rotation.x = this.slide * 1.35;
+    this.root.rotation.x = this.slide * 1.35 - this.lean;
     this.root.position.y += this.slide * 0.35 * this.root.scale.y;
+    // Lying back pivots at the feet; lift a little so the back rests on the snow.
+    this.root.position.y += Math.max(0, Math.sin(this.lean)) * 0.32 * this.root.scale.y;
 
     this.walkPhase += dt * 11 * this.walkAmount;
     const w = this.walkAmount;

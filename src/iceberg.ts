@@ -63,6 +63,8 @@ export class Iceberg {
   /** Location of the helm pedestal (local), for collision. */
   readonly helmPos = new THREE.Vector3();
   readonly deck: Deck;
+  /** Rim crags (berg-local base position, height, base radius). */
+  readonly crags: { pos: THREE.Vector3; height: number; radius: number }[] = [];
   private deckOutline: THREE.Vector3[] = [];
 
   constructor(seed = 7) {
@@ -255,7 +257,8 @@ export class Iceberg {
     for (const th of angles) {
       const r = this.radiusAt(th);
       const h = 2 + rand() * 2.5;
-      const geo = new THREE.ConeGeometry(1 + rand() * 0.8, h, 5, 2);
+      const radius = 1 + rand() * 0.8;
+      const geo = new THREE.ConeGeometry(radius, h, 5, 2);
       jitter(geo, 0.18, rand);
       paint(geo, ICE_TOP, ICE_SIDE, h);
       const m = new THREE.Mesh(geo, mat);
@@ -264,6 +267,11 @@ export class Iceberg {
       m.castShadow = true;
       m.receiveShadow = true;
       this.root.add(m);
+      this.crags.push({
+        pos: new THREE.Vector3(Math.cos(th) * r * 0.97, DECK_Y, Math.sin(th) * r * 0.97),
+        height: h,
+        radius,
+      });
     }
   }
 }

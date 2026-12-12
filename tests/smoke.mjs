@@ -71,10 +71,20 @@ async function clickDeck(x, z, button = "left") {
 
 console.log(`smoke test against ${url}`);
 try {
-  await check("game boots", async () => {
+  await check("title screen shows, Start flies into the game", async () => {
     await page.goto(url);
     await page.waitForFunction(() => window.bb?.renderer, null, { timeout: 15000 });
+    await page.waitForSelector("#title .logo .cracked", { state: "visible" });
+    const logo = await page.getAttribute("#title .logo", "aria-label");
+    assert(logo === "BERGBATTLE", `unexpected logo: ${logo}`);
+    // Nothing should be ticking behind the title.
+    const countdown = await page.evaluate(() => window.bb.spawner.countdown);
     await page.waitForTimeout(1000);
+    const later = await page.evaluate(() => window.bb.spawner.countdown);
+    assert(later === countdown, "wave timer ran behind the title screen");
+    await page.click("#start");
+    await page.waitForFunction(() => window.bb.title.state === "done", null, { timeout: 20000 });
+    assert((await page.$("#title")) === null, "title overlay not removed");
     const hud = await page.textContent("#wave");
     assert(hud?.includes("Wave 1"), `unexpected wave text: ${hud}`);
   });

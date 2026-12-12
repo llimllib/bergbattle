@@ -1,3 +1,4 @@
+import "@fontsource/bungee";
 import * as THREE from "three";
 import { Builder, sellValue } from "./build";
 import { ChaseCamera } from "./camera";
@@ -14,6 +15,7 @@ import { Projectiles } from "./projectiles";
 import { Floes, Wake, buildSky } from "./scenery";
 import { REPAIR, Shop } from "./shop";
 import { Spawner } from "./spawner";
+import { TitleScreen } from "./title";
 import {
   HARPOON_RANGE,
   type HarpoonStation,
@@ -362,15 +364,23 @@ function hoverHint(): string | null {
   return `${t.info.name}: ${t.info.blurb} Right-click to sell for ${sellValue(t)} fish.`;
 }
 
+const title = new TitleScreen(berg, penguin, () => hud.flash("Defend the berg!"));
+
 function frame(time: number): void {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.05);
   const t = timer.getElapsed();
 
-  handleKeys();
-  if (!gameOver) {
-    updatePlayer(dt, t);
-    updateCombat(dt, t);
+  if (!title.playing) {
+    // Behind the title the world idles: the berg bobs, the penguin rests.
+    berg.update(dt, t, null);
+    penguin.animate(dt, t, false, 0);
+  } else {
+    handleKeys();
+    if (!gameOver) {
+      updatePlayer(dt, t);
+      updateCombat(dt, t);
+    }
   }
 
   berg.root.updateMatrixWorld();
@@ -378,6 +388,7 @@ function frame(time: number): void {
   chase.zoomBy(input.zoom);
   const viewYaw = berg.heading + (manning ? manningViewYaw : penguin.yaw);
   chase.update(dt, tmp, viewYaw);
+  title.update(dt, t, chase.camera);
   builder.update(penguin.local, fish, !manning && !gameOver);
 
   const back = berg.radiusAt(-Math.PI / 2);
@@ -390,7 +401,7 @@ function frame(time: number): void {
   particles.update(dt, t);
   bolts.update(dt);
   shockwaves.update(dt);
-  if (!gameOver) shop.update(dt, t, berg.radius);
+  if (!gameOver && title.playing) shop.update(dt, t, berg.radius);
   hud.updateShop(shop, fish, bergHp, BERG_MAX_HP, buyWeapon, buyRepair);
   footprints.track(penguin.local, penguin.yaw);
   footprints.update(dt);
@@ -436,6 +447,7 @@ if (import.meta.env.DEV) {
       enemies,
       addFish: (n: number) => (fish += n),
       shop,
+      title,
       unlockAll: () => {
         for (const k of Object.keys(TOWER_INFO) as TowerKind[]) {
           if (TOWER_INFO[k].unlock) shop.unlock(k);

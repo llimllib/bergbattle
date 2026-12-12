@@ -277,6 +277,166 @@
         color: #fff;
         cursor: pointer;
       }
+
+      /* ---------- Title screen ---------- */
+      #hud,
+      #status,
+      #radar,
+      #palette,
+      #gauge,
+      #shopstatus,
+      #shop,
+      #prompt {
+        transition: opacity 1s 1.2s;
+      }
+      body.title-mode #hud,
+      body.title-mode #status,
+      body.title-mode #radar,
+      body.title-mode #palette,
+      body.title-mode #gauge,
+      body.title-mode #shopstatus,
+      body.title-mode #shop,
+      body.title-mode #prompt {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transition: none;
+      }
+      #title {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 4vh;
+        pointer-events: none;
+        background: radial-gradient(ellipse at 50% 0%, #0a2a4a66, transparent 60%);
+      }
+      #title > * {
+        transition:
+          transform 1.1s cubic-bezier(0.5, 0, 0.75, 0),
+          opacity 0.9s;
+      }
+      #title.leaving > * {
+        transform: translateY(-60vh);
+        opacity: 0;
+      }
+      #title.leaving .tagline {
+        transition-delay: 0.08s;
+      }
+      #title.leaving #start,
+      #title.leaving .hint {
+        transform: translateY(40vh);
+      }
+      .logo {
+        margin: 0;
+        display: flex;
+        font-family: "Bungee", system-ui, sans-serif;
+        font-weight: 400;
+        font-size: clamp(44px, 10.5vw, 150px);
+        line-height: 1;
+        letter-spacing: 0.01em;
+        filter: drop-shadow(0 0.05em 0 #0b2d4a) drop-shadow(0 0.12em 0.12em #00142888);
+      }
+      .logo .l {
+        position: relative;
+        display: inline-block;
+        animation: bob 4.2s ease-in-out infinite;
+        animation-delay: var(--d);
+      }
+      /* Glacier ice: pale cyan at the waterline, deep blue below. */
+      .ice {
+        background: linear-gradient(180deg, #e9f8ff 0%, #b9e7fb 35%, #6fc0ea 62%, #2a78b4 85%, #15507f 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-stroke: 0.025em #0d3a5c;
+      }
+      /* A jagged snow cap on every letter. */
+      .ice::after {
+        content: attr(data-ch);
+        position: absolute;
+        inset: 0;
+        color: #ffffff;
+        -webkit-text-stroke: 0.025em #0d3a5c;
+        clip-path: polygon(
+          0 0,
+          100% 0,
+          100% 33%,
+          90% 39%,
+          80% 31%,
+          68% 42%,
+          57% 33%,
+          45% 41%,
+          33% 32%,
+          21% 40%,
+          10% 31%,
+          0 37%
+        );
+      }
+      .logo .cracked .ghost {
+        visibility: hidden;
+      }
+      .logo .piece {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      /* The A has split down a jagged fault line; the halves have drifted apart. */
+      .logo .piece.a {
+        clip-path: polygon(0 0, 54% 0, 45% 20%, 60% 38%, 44% 58%, 57% 79%, 47% 100%, 0 100%);
+        transform: translate(-0.04em, 0.02em) rotate(-5deg);
+      }
+      .logo .piece.b {
+        clip-path: polygon(54% 0, 100% 0, 100% 100%, 47% 100%, 57% 79%, 44% 58%, 60% 38%, 45% 20%);
+        transform: translate(0.025em, 0.06em) rotate(5deg);
+      }
+      @keyframes bob {
+        0%,
+        100% {
+          transform: translateY(0) rotate(var(--r));
+        }
+        50% {
+          transform: translateY(-0.07em) rotate(calc(var(--r) * -0.6));
+        }
+      }
+      .tagline {
+        margin: 0.6em 0 0;
+        color: #fff;
+        font-size: clamp(14px, 1.8vw, 22px);
+        font-weight: 600;
+        text-shadow: 0 2px 6px #001a33aa;
+      }
+      #start {
+        pointer-events: auto;
+        margin-top: auto;
+        margin-bottom: 1vh;
+        padding: 0.35em 1.4em 0.25em;
+        font-family: "Bungee", system-ui, sans-serif;
+        font-size: clamp(22px, 3vw, 36px);
+        color: #0d3a5c;
+        background: linear-gradient(180deg, #ffffff 0%, #ffffff 40%, #bfe9fb 41%, #7cc8ee 100%);
+        border: 3px solid #0d3a5c;
+        border-radius: 14px;
+        box-shadow:
+          0 6px 0 #0b2d4a,
+          0 10px 24px #00142888;
+        cursor: pointer;
+      }
+      #start:hover {
+        transform: translateY(-2px);
+      }
+      #start:active {
+        transform: translateY(3px);
+        box-shadow:
+          0 3px 0 #0b2d4a,
+          0 6px 14px #00142888;
+      }
+      .hint {
+        margin: 0.4em 0 5vh;
+        color: #ffffffcc;
+        font-size: 14px;
+        text-shadow: 0 1px 3px #0008;
+      }
     </style>
   </head>
   <body>
