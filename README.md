@@ -2,6 +2,8 @@
 
 A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static site.
 
+Soundtrack: *BERGBATTLEYEAH* (`public/music/bergbattle-yeah.m4a`), looping. Sound effects are synthesized in the browser.
+
 ## Dev
 
     mise install        # node, oxlint, oxfmt
