@@ -33,6 +33,16 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
 | 7 | Harpoon Station | 15 | Penguin-operated, big damage |
 | 8 | Snow Fort Barracks | 45 | Trains 3 penguin troops who defend the edges |
 
+### Merging
+
+Pick a defense and click it onto a matching one to merge them (a gold square means they'll merge).
+You pay for the part you add; selling a merged tower refunds 2/3 of both parts.
+
+| Merge | Result |
+| --- | --- |
+| Snowball Blaster + Frost Sprayer | **Blizzard Blaster**: rapid snowballs that slow whatever they hit |
+| Snowball Blaster + Ice Cannon | **Snowball Barrage**: a giant snowball that bursts into a spray of smaller ones |
+
 ### The Puffin Peddler
 
 After every third wave a puffin merchant boat docks alongside the berg for the break between

@@ -131,7 +131,7 @@ const audio = new GameAudio();
 /** Quieter the further away from the camera something happens. */
 const loudness = (at: THREE.Vector3) =>
   THREE.MathUtils.clamp(1.25 - at.distanceTo(chase.camera.position) / 70, 0, 1);
-const SNOWY = new Set(["snowball", "pellet", "slush", "penguin"]);
+const SNOWY = new Set(["snowball", "pellet", "slush", "penguin", "megaball"]);
 projectiles.onLand = (look, at) => {
   if (SNOWY.has(look)) audio.piff(loudness(at) * (look === "pellet" ? 0.7 : 1));
   else audio.crack(loudness(at));
@@ -480,6 +480,10 @@ function updateCombat(dt: number, t: number): void {
 }
 
 function hoverHint(): string | null {
+  const m = builder.mergePreview;
+  if (m) {
+    return `Merge: ${TOWER_INFO[m.adding].name} + ${TOWER_INFO[m.onto].name} → ${TOWER_INFO[m.result].name} (${TOWER_INFO[m.adding].cost} fish). ${TOWER_INFO[m.result].blurb}`;
+  }
   const t = builder.hovered;
   if (!t) return null;
   return `${t.info.name}: ${t.info.blurb} Right-click to sell for ${sellValue(t)} fish.`;

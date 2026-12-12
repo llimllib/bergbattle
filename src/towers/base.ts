@@ -23,7 +23,10 @@ export type TowerKind =
   | "foghorn"
   | "decoy"
   | "catapult"
-  | "golem";
+  | "golem"
+  // Made by merging two defenses:
+  | "blizzard"
+  | "barrage";
 
 /** Where on the deck a tower may be built. */
 export type Placement = "deck" | "rim" | "bow";
@@ -202,7 +205,41 @@ export const TOWER_INFO: Record<TowerKind, TowerInfo> = {
     range: 5.5,
     blurb: "Rim only. A hulking snowman that punches raiders off the hull.",
   },
+  blizzard: {
+    name: "Blizzard Blaster",
+    cost: 13,
+    placement: "deck",
+    range: 24,
+    blurb: "Rapid frosty snowballs that slow down whatever they hit.",
+  },
+  barrage: {
+    name: "Snowball Barrage",
+    cost: 17,
+    placement: "deck",
+    range: 32,
+    blurb: "Lobs a giant snowball that bursts into a spray of smaller ones.",
+  },
 };
+
+/** Click one defense onto another to merge them into something better. */
+export interface Merge {
+  parts: [TowerKind, TowerKind];
+  result: TowerKind;
+}
+
+export const MERGES: readonly Merge[] = [
+  { parts: ["blaster", "frost"], result: "blizzard" },
+  { parts: ["blaster", "cannon"], result: "barrage" },
+];
+
+/** What `adding` merged onto `existing` makes, if anything (order doesn't matter). */
+export function mergeResult(adding: TowerKind, existing: TowerKind): TowerKind | null {
+  for (const m of MERGES) {
+    const [a, b] = m.parts;
+    if ((a === adding && b === existing) || (b === adding && a === existing)) return m.result;
+  }
+  return null;
+}
 
 export interface TowerContext {
   dt: number;

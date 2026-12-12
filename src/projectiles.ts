@@ -13,7 +13,8 @@ export type ShotLook =
   | "freezebomb"
   | "slush"
   | "penguin"
-  | "spear";
+  | "spear"
+  | "megaball";
 
 export interface Shot {
   from: THREE.Vector3;
@@ -62,6 +63,7 @@ const MESHES: Record<ShotLook, () => THREE.Object3D> = (() => {
   const slushMat = new THREE.MeshStandardMaterial({ color: 0xdff3f0, roughness: 0.9 });
   const slush = new THREE.IcosahedronGeometry(0.4, 1);
   const spear = new THREE.ConeGeometry(0.12, 2.4, 6).rotateX(Math.PI / 2);
+  const megaball = new THREE.SphereGeometry(0.5, 14, 10);
   const flyer = new Penguin({ band: 0xffd23c, scale: 0.45 }).root;
   flyer.rotation.x = 1.3; // belly-first
   const helmet = new THREE.Mesh(
@@ -74,6 +76,7 @@ const MESHES: Record<ShotLook, () => THREE.Object3D> = (() => {
     freezebomb: () => new THREE.Mesh(freeze, freezeMat),
     slush: () => new THREE.Mesh(slush, slushMat),
     spear: () => new THREE.Mesh(spear, iceMat),
+    megaball: () => new THREE.Mesh(megaball, snowMat),
     penguin: () => {
       const g = new THREE.Group();
       g.add(flyer.clone());
@@ -99,6 +102,7 @@ const IMPACT: Record<ShotLook, { count: number; speed: number; size: number; ice
   slush: { count: 20, speed: 4, size: 0.22, ice: false },
   penguin: { count: 40, speed: 8, size: 0.25, ice: true },
   spear: { count: 12, speed: 4, size: 0.15, ice: true },
+  megaball: { count: 30, speed: 6, size: 0.22, ice: false },
 };
 
 /** Ballistic projectiles that land where they were aimed and damage everything nearby. */
@@ -118,7 +122,7 @@ export class Projectiles {
     const vel = shot.to.clone().sub(shot.from).divideScalar(T);
     vel.y += 0.5 * GRAVITY * T;
     this.group.add(mesh);
-    const spinning = shot.look === "shard" || shot.look === "snowball" || shot.look === "slush";
+    const spinning = ["shard", "snowball", "slush", "megaball"].includes(shot.look);
     this.live.push({
       mesh,
       shot,

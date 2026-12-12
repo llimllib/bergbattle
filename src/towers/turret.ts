@@ -15,7 +15,15 @@ import {
   yawTo,
 } from "./base";
 
-export type TurretKind = "blaster" | "cannon" | "gatling" | "freezer" | "mortar" | "catapult";
+export type TurretKind =
+  | "blaster"
+  | "cannon"
+  | "gatling"
+  | "freezer"
+  | "mortar"
+  | "catapult"
+  | "blizzard"
+  | "barrage";
 
 interface TurretStats {
   range: number;
@@ -108,6 +116,52 @@ const STATS: Record<TurretKind, TurretStats> = {
     air: false,
     impact: (at, ctx) => ctx.shockwave(at, 3, 0xffffff),
   },
+  // Blaster + Frost Sprayer: snowballs packed with frost.
+  blizzard: {
+    range: 24,
+    reload: 0.3,
+    damage: 1,
+    splash: 1.5,
+    flightBase: 0.15,
+    flightPerUnit: 1 / 32,
+    turnSpeed: 5,
+    look: "snowball",
+    air: true,
+    impact: (at, ctx) => {
+      for (const e of ctx.enemies) {
+        if (e.alive && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= 1.8) e.applySlow(0.55, 1.5);
+      }
+      ctx.particles.burst(at, 6, 0xbfeaff, 3, 0.1);
+    },
+  },
+  // Blaster + Ice Cannon: a giant snowball that bursts into a spray of small ones.
+  barrage: {
+    range: 32,
+    reload: 2.6,
+    damage: 2,
+    splash: 2,
+    flightBase: 1.0,
+    flightPerUnit: 1 / 40,
+    turnSpeed: 1.8,
+    look: "megaball",
+    air: false,
+    impact: (at, ctx) => {
+      const from = at.clone();
+      from.y += 0.8;
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+        const d = 1.5 + Math.random() * 3;
+        ctx.fire({
+          from,
+          to: new THREE.Vector3(at.x + Math.cos(a) * d, 0.4, at.z + Math.sin(a) * d),
+          flightTime: 0.45 + Math.random() * 0.2,
+          damage: 1.5,
+          splash: 1.3,
+          look: "snowball",
+        });
+      }
+    },
+  },
 };
 
 /** Auto-aiming tower that lobs ballistic shots, leading its target. */
@@ -191,6 +245,8 @@ const BUILD: Record<TurretKind, () => TurretModel> = {
   freezer: buildFreezer,
   mortar: buildMortar,
   catapult: buildCatapult,
+  blizzard: buildBlizzard,
+  barrage: buildBarrage,
 };
 
 /** Packed-snow base, rotating turret with a hopper of snowballs and a stubby barrel. */
@@ -467,4 +523,52 @@ function buildCatapult(): TurretModel {
       volunteer.root.visible = recoil < 0.15;
     },
   };
+}
+
+/** A Snowball Blaster with a Frost Sprayer's slush tank strapped on. */
+function buildBlizzard(): TurretModel {
+  const m = buildBlaster();
+  const frost = clearIce();
+  frost.color.set(0xd6f4ff);
+  m.turret.add(mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 12), frost, [0.45, 0.55, -0.25]));
+  m.turret.add(mesh(new THREE.SphereGeometry(0.22, 12, 8), frost, [0.45, 0.85, -0.25]));
+  m.turret.add(
+    mesh(
+      new THREE.TorusGeometry(0.23, 0.035, 6, 14),
+      std(0x3ab0ff, 0.3),
+      [0.45, 0.6, -0.25],
+      [Math.PI / 2, 0, 0],
+    ),
+  );
+  // Frosty blue trim instead of orange.
+  m.root.traverse((o) => {
+    if (
+      o instanceof THREE.Mesh &&
+      o.material instanceof THREE.MeshStandardMaterial &&
+      o.material.color.getHex() === 0xff7a1a
+    ) {
+      o.material = std(0x3ab0ff, 0.4);
+    }
+  });
+  shadow(m.root);
+  return m;
+}
+
+/** An Ice Cannon whose breech is a heap of snowballs waiting to be packed into one giant one. */
+function buildBarrage(): TurretModel {
+  const m = buildCannon();
+  const ball = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  for (const [x, y, z, r] of [
+    [-0.55, 0.45, -0.45, 0.2],
+    [-0.35, 0.45, -0.6, 0.18],
+    [-0.5, 0.7, -0.55, 0.17],
+    [0.55, 0.45, -0.5, 0.2],
+    [0.5, 0.7, -0.5, 0.15],
+  ] as const) {
+    m.turret.add(mesh(new THREE.SphereGeometry(r, 10, 8), ball, [x, y, z]));
+  }
+  // A big snowball peeking out of the muzzle.
+  m.barrel.add(mesh(new THREE.SphereGeometry(0.3, 14, 10), ball, [0, 0, 1.45]));
+  shadow(m.root);
+  return m;
 }

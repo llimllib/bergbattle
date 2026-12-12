@@ -1,12 +1,20 @@
 import * as THREE from "three";
 import { BuildGrid, CELL, type Cell } from "./grid";
 import { DECK_Y, type Iceberg } from "./iceberg";
-import { HarpoonStation, TOWER_INFO, type Tower, type TowerKind, createTower } from "./towers";
+import {
+  HarpoonStation,
+  TOWER_INFO,
+  type Tower,
+  type TowerKind,
+  createTower,
+  mergeResult,
+} from "./towers";
 
 export const BUILD_RANGE = 6;
 const SELL_REFUND = 2 / 3;
 
 const OK = new THREE.Color(0x66ff99);
+const MERGE = new THREE.Color(0xffc83c);
 const BAD = new THREE.Color(0xff5555);
 
 export type BuildResult =
@@ -25,6 +33,8 @@ export class Builder {
   readonly towers: Tower[] = [];
   private readonly grid: BuildGrid<Tower>;
   private hover: Cell | null = null;
+  /** A tower temporarily hidden while its merge result is previewed in its place. */
+  private hiddenForPreview: Tower | null = null;
   private readonly pointer = new THREE.Vector2(-9, -9);
   private readonly raycaster = new THREE.Raycaster();
 
@@ -79,6 +89,8 @@ export class Builder {
   }
 
   update(penguinLocal: THREE.Vector3, fish: number, active: boolean): void {
+    if (this.hiddenForPreview) this.hiddenForPreview.root.visible = true;
+    this.hiddenForPreview = null;
     this.hover = active ? this.pickCell() : null;
     for (const g of this.ghosts.values()) g.visible = false;
     this.tile.visible = false;
@@ -105,9 +117,32 @@ export class Builder {
       this.showTile(x, z, color);
       this.showRange(x, z, info.range);
     } else if (existing) {
-      this.showTile(x, z, new THREE.Color(0xffd27a));
-      this.showRange(x, z, existing.info.range);
+      const merged = this.selected ? mergeResult(this.selected, existing.kind) : null;
+      if (merged && this.selected) {
+        // Preview what they'd merge into, in the old tower's place.
+        const ok = this.inReach(c, penguinLocal) && fish >= TOWER_INFO[this.selected].cost;
+        existing.root.visible = false;
+        this.hiddenForPreview = existing;
+        const g = this.ghost(merged);
+        g.visible = true;
+        g.position.set(x, DECK_Y, z);
+        g.rotation.y = 0;
+        this.ghostMat.color.copy(ok ? MERGE : BAD);
+        this.showTile(x, z, ok ? MERGE : BAD);
+        this.showRange(x, z, TOWER_INFO[merged].range);
+      } else {
+        this.showTile(x, z, new THREE.Color(0xffd27a));
+        this.showRange(x, z, existing.info.range);
+      }
     }
+  }
+
+  /** If the selected defense would merge with the one under the mouse: what it'd make. */
+  get mergePreview(): { adding: TowerKind; onto: TowerKind; result: TowerKind } | null {
+    const existing = this.hovered;
+    if (!existing || !this.selected) return null;
+    const result = mergeResult(this.selected, existing.kind);
+    return result ? { adding: this.selected, onto: existing.kind, result } : null;
   }
 
   tryPlace(penguinLocal: THREE.Vector3, fish: number): BuildResult | null {
@@ -115,7 +150,29 @@ export class Builder {
     const kind = this.selected;
     if (!c || !kind) return null;
     const info = TOWER_INFO[kind];
-    if (this.grid.get(c)) return { ok: false, message: "Something's already built there" };
+    const existing = this.grid.get(c);
+    if (existing) {
+      const merged = mergeResult(kind, existing.kind);
+      if (!merged) return { ok: false, message: "Something's already built there" };
+      if (!this.inReach(c, penguinLocal)) return { ok: false, message: "Too far: waddle closer!" };
+      if (fish < info.cost) return { ok: false, message: `Need ${info.cost} fish` };
+      // Swap the old tower for the merged one, in place.
+      existing.dispose();
+      this.berg.root.remove(existing.root);
+      this.towers.splice(this.towers.indexOf(existing), 1);
+      if (this.hiddenForPreview === existing) this.hiddenForPreview = null;
+      const tower = createTower(merged);
+      tower.root.position.copy(existing.root.position);
+      this.berg.root.add(tower.root);
+      this.grid.set(c, tower);
+      this.towers.push(tower);
+      this.selected = null;
+      return {
+        ok: true,
+        fishDelta: -info.cost,
+        message: `✨ Merged into a ${TOWER_INFO[merged].name}!`,
+      };
+    }
     if (!this.grid.allows(c, info.placement)) {
       const where =
         info.placement === "rim"

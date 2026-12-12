@@ -82,12 +82,13 @@ try {
     await page.waitForTimeout(1000);
     const later = await page.evaluate(() => window.bb.spawner.countdown);
     assert(later === countdown, "wave timer ran behind the title screen");
-    // Weapons field guide: 8 starting defenses + 10 shop weapons (none found in a fresh browser).
+    // Weapons field guide: 8 starting defenses + 10 shop weapons (none found in a fresh
+    // browser) + 2 merges.
     await page.click("#weapons");
     await page.waitForSelector(".menu-panel .card-grid");
     const cards = await page.$$eval(".menu-panel .card", (els) => els.length);
     const locked = await page.$$eval(".menu-panel .card.locked", (els) => els.length);
-    assert(cards === 18 && locked === 10, `weapons guide: ${cards} cards, ${locked} locked`);
+    assert(cards === 20 && locked === 10, `weapons guide: ${cards} cards, ${locked} locked`);
     await page.keyboard.press("Escape");
     // Wardrobe: a fresh player is a plain penguin; everything else is locked or unfound.
     await page.click("#wardrobe");
@@ -193,6 +194,25 @@ try {
     await page.waitForTimeout(200);
     const fish1 = await page.evaluate(() => document.getElementById("fish").textContent);
     assert(fish1 !== fish0, `fish didn't change on kill (${fish0} -> ${fish1})`);
+  });
+
+  await check("a blaster merges with a frost sprayer into a blizzard blaster", async () => {
+    await page.evaluate(() => window.bb.addFish(50));
+    await page.keyboard.press("Digit1");
+    await clickDeck(-2, 2);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Digit3");
+    await clickDeck(-2, 2);
+    await page.keyboard.press("Escape");
+    const kinds = await page.evaluate(() =>
+      window.bb.builder.towers.map((t) => `${t.kind}@${t.root.position.x},${t.root.position.z}`),
+    );
+    assert(
+      kinds.includes("blizzard@-2,2"),
+      `no merge: ${kinds} (${await page.textContent("#toast")})`,
+    );
+    // Sell it back so later checks start from the same deck.
+    await clickDeck(-2, 2, "right");
   });
 
   await check("rim-only defense is refused on the open deck", async () => {

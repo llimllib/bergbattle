@@ -24,6 +24,8 @@ export function createTower(kind: TowerKind): Tower {
     case "freezer":
     case "mortar":
     case "catapult":
+    case "blizzard":
+    case "barrage":
       return new BallisticTurret(kind);
     case "ballista":
       return new IcicleBallista();

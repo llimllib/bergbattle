@@ -217,7 +217,9 @@ export class Hud {
       b.classList.toggle("selected", state.selected === kind);
       b.classList.toggle("poor", state.fish < TOWER_INFO[kind].cost);
     }
-    const shown = this.hoveredTool ?? state.selected;
+    // Priority: a palette button under the mouse, then whatever's under the mouse on deck
+    // (including merge previews), then the selected defense.
+    const shown = this.hoveredTool ?? (state.hoverHint ? null : state.selected);
     if (shown) {
       const info = TOWER_INFO[shown];
       this.toolInfo.style.display = "block";
