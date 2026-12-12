@@ -32,6 +32,31 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
 | 7 | Harpoon Station | 15 | Penguin-operated, big damage |
 | 8 | Snow Fort Barracks | 45 | Trains 3 penguin troops who defend the edges |
 
+### The Puffin Peddler
+
+Every minute a puffin merchant boat docks alongside the berg for 20 seconds, offering 3 of these
+weapons. Unlocking one is permanent; it then appears in the second palette row (**Shift+1…0**).
+The peddler also sells a Snow Patch (+20 berg health).
+
+| Weapon | Unlock | Build | Notes |
+| --- | --- | --- | --- |
+| Snowball Gatling | 15 | 14 | Very fast, small snowballs; hits flyers |
+| Icicle Ballista | 18 | 16 | Spear pierces every raider in a line |
+| Freeze Bomb Lobber | 18 | 14 | Freezes raiders; frozen raiders take +50% damage |
+| Slush Mortar | 14 | 12 | Leaves slowing, chilling slush on the water |
+| Aurora Lantern | 22 | 20 | Chain zap to up to 4 raiders; hits flyers |
+| Ice Lens | 20 | 18 | Beam that heats up the longer it holds a target |
+| Foghorn | 16 | 16 | Blasts nearby raiders away from the berg |
+| Decoy Buoy Launcher | 14 | 12 | Rim only; fake penguins lure raiders away |
+| Penguin Catapult | 25 | 22 | Belly-flopping penguin, big splash damage |
+| Snow Golem | 20 | 18 | Rim only; punches raiders off the hull |
+
+### Raiders
+
+Walrus rafts, seal kayaks, otter packs, narwhal lancers (charge for a ramming hit), armored
+leopard-seal ice-breakers, skua bombers (fly over the deck dropping bombs), and the Walrus Warlord,
+who leads every fifth wave.
+
 Raiders (walruses on rafts, seals in kayaks) latch onto the berg and chip away at it. Kills earn fish; spend fish on defenses.
 
 ## Issues

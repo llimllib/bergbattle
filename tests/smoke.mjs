@@ -175,6 +175,46 @@ try {
     assert(after - before === 3, `blaster sold for ${after - before}, expected 3 (${toast})`);
   });
 
+  await check("puffin peddler sells a weapon that can then be built", async () => {
+    await page.evaluate(() => {
+      window.bb.addFish(100);
+      window.bb.shop.summon();
+    });
+    await page.waitForFunction(() => window.bb.shop.state === "docked", null, { timeout: 30000 });
+    await page.waitForSelector("#shop-items .offer button", { state: "visible" });
+    const kind = await page.evaluate(() => window.bb.shop.offers[0]);
+    await page.click("#shop-items .offer button");
+    const unlocked = await page.evaluate(() => window.bb.shop.unlocked);
+    assert(unlocked.includes(kind), `expected ${kind} unlocked, got ${unlocked}`);
+    const row = await page.textContent("#row-shop");
+    assert(row?.includes("⇧1"), `shop row not shown: ${row}`);
+    // Rim-only weapons need a rim cell; everything else goes on the open deck.
+    const [px, pz, x, z] = ["decoy", "golem"].includes(kind) ? [-5, 0, -8, 0] : [0, 0, -2, 2];
+    await setPenguin(px, pz);
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("Digit1");
+    await page.keyboard.up("Shift");
+    await clickDeck(x, z);
+    await page.keyboard.press("Escape");
+    const built = await page.evaluate(() => window.bb.builder.towers.map((t) => t.kind));
+    assert(built.includes(kind), `couldn't build ${kind}: ${await page.textContent("#toast")}`);
+  });
+
+  await check("every enemy type spawns and sinks", async () => {
+    await page.evaluate(() => {
+      const { berg, spawn } = window.bb;
+      const kinds = ["raft", "kayak", "otter", "narwhal", "icebreaker", "skua", "warlord"];
+      window.parade = kinds.map((k, i) => {
+        const a = (i / kinds.length) * Math.PI * 2;
+        const e = spawn(k, berg.position.x + Math.sin(a) * 40, berg.position.z + Math.cos(a) * 40);
+        return e;
+      });
+    });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.parade.forEach((e) => e.damage(1000)));
+    await page.waitForFunction(() => window.bb.enemies.length === 0, null, { timeout: 20000 });
+  });
+
   await check("no page errors", async () => {
     assert(errors.length === 0, errors.join("; "));
   });
