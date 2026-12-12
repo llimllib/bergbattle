@@ -74,8 +74,11 @@ export class Shop {
     return this.unlocked.includes(kind);
   }
 
+  /** Fraction off (the Puffin gets a family discount). */
+  discount = 0;
+
   price(kind: TowerKind): number {
-    return TOWER_INFO[kind].unlock ?? 0;
+    return Math.round((TOWER_INFO[kind].unlock ?? 0) * (1 - this.discount));
   }
 
   /** Unlock a weapon. The caller handles fish. */

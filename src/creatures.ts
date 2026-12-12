@@ -89,7 +89,8 @@ export interface CreatureInfo {
 const killsOf = (kind: string) => (s: Stats) => s.sunkByKind[kind] ?? 0;
 
 const PENGUIN_REST: RestPose = { lean: 1.32, roll: 0, lift: 0.32, reach: 1.45, yaw: 0 };
-const BEAST_REST: RestPose = { lean: 0, roll: 1.45, lift: 0.3, reach: 0.9, yaw: Math.PI / 2 };
+/** Curled on one side, head toward the spike, tummy and face toward the camera. */
+const BEAST_REST: RestPose = { lean: 0, roll: 1.4, lift: 0.3, reach: 1.0, yaw: Math.PI + 1.3 };
 
 const base = { walk: 1, turn: 1, reach: 0, discount: 0, hug: 0, scale: 1 };
 
@@ -134,7 +135,7 @@ export const CREATURES: Record<Species, CreatureInfo> = {
   rockhopper: {
     ...base,
     name: "Rockhopper Penguin",
-    blurb: "Punk crest, red eyes, zero patience.",
+    blurb: "Spiky yellow crest, zero patience.",
     perk: "Fast on its feet and quick to turn.",
     gait: "waddle",
     walk: 1.3,
@@ -146,15 +147,16 @@ export const CREATURES: Record<Species, CreatureInfo> = {
       buildPenguin({
         body: 0x2b3038,
         beak: 0xe0472c,
-        pupil: 0xc8102e,
         extras: (b) => {
           // Spiky yellow eyebrows that fan out behind the eyes.
+          // Long enough to flare out past a headband.
           const yellow = mat(0xffd629, 0.5);
           for (const s of [-1, 1]) {
-            for (let i = 0; i < 4; i++) {
-              const plume = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.28, 5), yellow);
-              plume.position.set(s * (0.14 + i * 0.03), 1.42 - i * 0.015, 0.2 - i * 0.09);
-              plume.rotation.set(-1.0 - i * 0.12, 0, s * (0.9 + i * 0.15));
+            for (let i = 0; i < 5; i++) {
+              const plume = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.5, 5), yellow);
+              plume.geometry.translate(0, 0.25, 0); // pivot at the base
+              plume.position.set(s * 0.15, 1.36, 0.18 - i * 0.04);
+              plume.rotation.set(-1.25 - i * 0.12, 0, -s * (1.0 + i * 0.12));
               b.add(plume);
             }
           }
@@ -184,7 +186,11 @@ export const CREATURES: Record<Species, CreatureInfo> = {
     discount: 0.15,
     scale: 0.88,
     rest: PENGUIN_REST,
-    unlock: { text: "Buy 5 weapons from the Puffin Peddler", goal: 5, progress: (s) => s.peddlerBuys },
+    unlock: {
+      text: "Buy 5 weapons from the Puffin Peddler",
+      goal: 5,
+      progress: (s) => s.peddlerBuys,
+    },
     build: buildPuffin,
   },
   seal: {
@@ -194,7 +200,7 @@ export const CREATURES: Record<Species, CreatureInfo> = {
     perk: "Slides along on its belly, a little faster than walking.",
     gait: "wiggle",
     walk: 1.15,
-    rest: { lean: 0, roll: 1.35, lift: 0.28, reach: 0.95, yaw: Math.PI / 2 },
+    rest: { lean: 0, roll: 1.3, lift: 0.28, reach: 1.1, yaw: Math.PI + 1.3 },
     unlock: { text: "Defeat 4 Walrus Warlords", goal: 4, progress: killsOf("warlord") },
     build: buildSealPup,
   },
@@ -259,7 +265,11 @@ function cuteEyes(
   r: number,
   lidColor = 0x222222,
 ): void {
-  const glossy = new THREE.MeshStandardMaterial({ color: 0x0b0b10, roughness: 0.05, metalness: 0.2 });
+  const glossy = new THREE.MeshStandardMaterial({
+    color: 0x0b0b10,
+    roughness: 0.05,
+    metalness: 0.2,
+  });
   const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const lid = mat(lidColor, 0.5);
   for (const s of [-1, 1]) {
@@ -341,7 +351,10 @@ function buildPenguin(style: PenguinStyle): CreatureParts {
     b.add(lid);
     p.closedEyes.push(lid);
   }
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 10), mat(style.beak ?? 0xf2a024, 0.4));
+  const beak = new THREE.Mesh(
+    new THREE.ConeGeometry(0.075, 0.24, 10),
+    mat(style.beak ?? 0xf2a024, 0.4),
+  );
   beak.rotation.x = Math.PI / 2;
   beak.position.set(0, headY - 0.05, 0.38);
   b.add(beak);
@@ -417,7 +430,13 @@ function buildSealPup(): CreatureParts {
   // Whisker dots.
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
-      b.add(blob(mat(0x9a9a9a, 0.6), 0.008, [s * (0.05 + i * 0.025), headY - 0.09 - (i % 2) * 0.02, headZ + 0.43]));
+      b.add(
+        blob(mat(0x9a9a9a, 0.6), 0.008, [
+          s * (0.05 + i * 0.025),
+          headY - 0.09 - (i % 2) * 0.02,
+          headZ + 0.43,
+        ]),
+      );
     }
   }
   // Front flippers.
@@ -492,12 +511,21 @@ function buildFox(): CreatureParts {
   p.footR = hindR;
 
   // The magnificent tail: a fluffy curl, nearly as big as the fox.
+  // Fluffy puffs along an arc that sweeps back and curls up over the fox's back,
+  // getting plumper toward the end, with a bright white tip.
   const tail = new THREE.Group();
-  tail.position.set(0, 0.62, -0.55);
-  tail.add(blob(fur, 0.2, [0, 0.05, -0.12]));
-  tail.add(blob(fur, 0.24, [0, 0.25, -0.32]));
-  tail.add(blob(fur, 0.22, [0, 0.52, -0.38]));
-  tail.add(blob(mat(0xffffff, 0.9), 0.16, [0, 0.72, -0.28]));
+  tail.position.set(0, 0.6, -0.5);
+  const tip = mat(0xffffff, 0.9);
+  const N = 7;
+  for (let i = 0; i < N; i++) {
+    const u = i / (N - 1);
+    const a = u * 1.75;
+    const r = 0.5;
+    const z = -Math.sin(a) * r - 0.05;
+    const y = (1 - Math.cos(a)) * r * 0.75;
+    const size = 0.15 + Math.sin(u * Math.PI * 0.8) * 0.16;
+    tail.add(blob(i === N - 1 ? tip : fur, size, [0, y, z], [1.15, 0.95, 1.15]));
+  }
   b.add(tail);
   p.wag = tail;
   return p;

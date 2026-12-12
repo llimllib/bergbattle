@@ -448,6 +448,106 @@
         font-size: 12px;
         opacity: 0.9;
       }
+      .wardrobe {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+      .wardrobe-preview {
+        position: sticky;
+        top: 0;
+        text-align: center;
+        padding: 8px;
+        border-radius: 12px;
+        background: radial-gradient(circle at 50% 40%, #3f86bd, #12304a 75%);
+      }
+      .wardrobe-preview img {
+        width: 220px;
+        height: 220px;
+      }
+      .wardrobe-preview b {
+        display: block;
+        font-size: 17px;
+      }
+      .wardrobe-preview p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #bfe9fb;
+      }
+      .wardrobe-choices .card-grid {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      }
+      button.card.pick {
+        border: 2px solid transparent;
+        color: #fff;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      button.card.pick:hover:not(:disabled) {
+        border-color: #bfe9fb88;
+      }
+      button.card.pick:disabled {
+        cursor: default;
+      }
+      .card.pick.chosen,
+      .swatch.chosen {
+        border-color: #ffcf5a !important;
+        background: #ffcf5a22;
+      }
+      .card.pick.small img {
+        width: 52px;
+        height: 52px;
+      }
+      .progress {
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff25;
+        margin: 4px 0 2px;
+        overflow: hidden;
+      }
+      .progress span {
+        display: block;
+        height: 100%;
+        background: #ffcf5a;
+      }
+      .swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .swatch {
+        width: 112px;
+        height: 44px;
+        border-radius: 8px;
+        border: 2px solid #ffffff30;
+        background-size: 200% 100%;
+        background-position: center;
+        background-color: #ffffff12;
+        cursor: pointer;
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        padding: 0;
+        overflow: hidden;
+      }
+      .swatch span {
+        width: 100%;
+        font: 600 11px system-ui, sans-serif;
+        color: #fff;
+        background: #0008;
+        padding: 1px 0;
+      }
+      .swatch.locked {
+        cursor: default;
+        align-items: center;
+      }
+      .swatch.locked span {
+        background: none;
+        font-size: 15px;
+        color: #ffffff80;
+      }
       .lesson-body {
         font-size: 15px;
         line-height: 1.55;

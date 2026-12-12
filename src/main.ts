@@ -10,13 +10,18 @@ import { Hud } from "./hud";
 import { DECK_Y, Iceberg } from "./iceberg";
 import { Input } from "./input";
 import { Ocean } from "./ocean";
-import { Penguin } from "./penguin";
+import { type Look, Penguin } from "./penguin";
 import { Projectiles } from "./projectiles";
 import { Floes, Wake, buildSky } from "./scenery";
-import { markFound } from "./save";
+import { HATS, HEADBANDS } from "./cosmetics";
+import { CREATURES, type Species, isUnlocked } from "./creatures";
+import { Progress, cosmeticName, pickFindable } from "./progress";
+import { loadCosmetics, loadLook, loadStats, markCosmetic, markFound } from "./save";
+import { Treasure } from "./treasure";
 import { MIN_VISIT_SECONDS, REPAIR, Shop, VISIT_EVERY_WAVES } from "./shop";
 import { Spawner } from "./spawner";
 import { TitleScreen } from "./title";
+import { thumbnail } from "./thumbs";
 import {
   HARPOON_RANGE,
   type HarpoonStation,
@@ -70,7 +75,28 @@ scene.add(ocean.mesh);
 const berg = new Iceberg();
 scene.add(berg.root);
 
-const penguin = new Penguin();
+/** The saved look, falling back to defaults for anything locked or not yet found. */
+function currentLook(): Look {
+  const saved = loadLook();
+  const stats = loadStats();
+  const found = loadCosmetics();
+  const species = (saved.species in CREATURES ? saved.species : "penguin") as Species;
+  return {
+    species: isUnlocked(species, stats) ? species : "penguin",
+    headband:
+      saved.headband === "orange" ||
+      (found.has(`band:${saved.headband}`) && HEADBANDS.some((h) => h.id === saved.headband))
+        ? saved.headband
+        : "orange",
+    hat:
+      saved.hat === "none" ||
+      (found.has(`hat:${saved.hat}`) && HATS.some((h) => h.id === saved.hat))
+        ? saved.hat
+        : "none",
+  };
+}
+
+const penguin = new Penguin({ look: currentLook() });
 penguin.local.set(0, berg.helmStand.y, berg.helmStand.z + 4);
 berg.root.add(penguin.root);
 const footprints = new Footprints(DECK_Y);
@@ -94,6 +120,8 @@ const decoys = new Decoys();
 scene.add(decoys.group);
 const shop = new Shop();
 berg.root.add(shop.boat);
+const treasure = new Treasure();
+scene.add(treasure.group);
 
 const chase = new ChaseCamera(window.innerWidth / window.innerHeight);
 const input = new Input(window);
@@ -280,12 +308,51 @@ function dropBomb(from: THREE.Vector3): void {
   });
 }
 
+/** Creature perks that live outside the character itself. */
+function applyPerks(): void {
+  builder.reachBonus = penguin.creature.reach;
+  shop.discount = penguin.creature.discount;
+}
+
+/** Float a chest out in the sea with something the player hasn't found yet. */
+function spawnTreasure(at: THREE.Vector3 | null, item?: string): void {
+  const what = item ?? pickFindable((id) => treasure.has(id));
+  if (!what) return;
+  let where = at;
+  if (!where) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 45 + Math.random() * 20;
+    where = new THREE.Vector3(
+      berg.position.x + Math.sin(a) * d,
+      0,
+      berg.position.z + Math.cos(a) * d,
+    );
+  }
+  treasure.spawn(where, what);
+  hud.flash("✨ Treasure spotted! Sail over it to haul it aboard.");
+}
+
+/** A polar bear cub squeezes raiders clinging to the hull nearby. */
+function bearHug(dt: number): void {
+  const hug = penguin.creature.hug;
+  if (!hug) return;
+  penguin.root.getWorldPosition(tmp);
+  for (const e of enemies) {
+    if (!e.alive || !e.latched) continue;
+    if (Math.hypot(e.pos.x - tmp.x, e.pos.z - tmp.z) > 4.5) continue;
+    e.damage(hug * dt);
+    if (Math.random() < dt * 3)
+      particles.burst(e.pos.clone().setY(e.pos.y + 0.8), 4, 0xffffff, 3, 0.1);
+  }
+}
+
 function buyWeapon(kind: TowerKind): void {
   const price = shop.price(kind);
   if (!shop.open || fish < price || shop.isUnlocked(kind)) return;
   fish -= price;
   shop.unlock(kind);
   markFound(kind);
+  progress.bought();
   hud.setUnlocked(shop.unlocked);
   const slot = shop.unlocked.length;
   hud.flash(`Unlocked ${TOWER_INFO[kind].name}!${slot <= 10 ? ` (Shift+${slot % 10})` : ""}`);
@@ -310,6 +377,8 @@ function updateCombat(dt: number, t: number): void {
     const bonus = 3 + spawner.wave;
     fish += bonus;
     hud.flash(`Wave ${spawner.wave} repelled! +${bonus} fish`);
+    progress.waveRepelled(spawner.wave);
+    if (Math.random() < 0.45) spawnTreasure(null);
     // Every third wave, the Puffin Peddler sails up and the break stretches so you can shop.
     if (spawner.wave % VISIT_EVERY_WAVES === 0) {
       shop.arrive();
@@ -334,6 +403,14 @@ function updateCombat(dt: number, t: number): void {
     }
   }
   slush.update(dt, t, enemies);
+  bearHug(dt);
+  progress.sailed(Math.abs(berg.speed) * dt);
+  progress.tick(dt);
+  for (const item of treasure.update(t, berg.position, berg.radius)) {
+    markCosmetic(item);
+    hud.flash(`🎁 Found: ${cosmeticName(item)}! Try it on in the Wardrobe.`);
+    particles.burst(berg.position.clone().setY(4), 40, 0xffd84a, 7, 0.2);
+  }
 
   const ctx: TowerContext = {
     dt,
@@ -356,6 +433,13 @@ function updateCombat(dt: number, t: number): void {
     if (e.alive || e.rewarded) continue;
     e.rewarded = true;
     fish += e.stats.reward;
+    progress.sank(e.kind);
+    // The Warlord always drops treasure: his crown, the first time.
+    if (e.kind === "warlord") {
+      const crown =
+        loadCosmetics().has("hat:crown") || treasure.has("hat:crown") ? undefined : "hat:crown";
+      spawnTreasure(e.pos.clone(), crown);
+    }
     particles.burst(e.pos, 20, 0x8fd0ff, 5, 0.2);
   }
 
@@ -363,6 +447,7 @@ function updateCombat(dt: number, t: number): void {
     gameOver = true;
     bergHp = 0;
     hud.showGameOver(Math.max(0, spawner.wave - 1));
+    progress.flush();
   }
 }
 
@@ -372,7 +457,18 @@ function hoverHint(): string | null {
   return `${t.info.name}: ${t.info.blurb} Right-click to sell for ${sellValue(t)} fish.`;
 }
 
-const title = new TitleScreen(berg, penguin, () => hud.flash("Defend the berg!"));
+const progress = new Progress((msg) => hud.flash(msg));
+window.addEventListener("pagehide", () => progress.flush());
+
+const title = new TitleScreen(
+  berg,
+  penguin,
+  () => {
+    applyPerks();
+    hud.flash("Defend the berg!");
+  },
+  currentLook,
+);
 
 function frame(time: number): void {
   timer.update(time);
@@ -432,7 +528,7 @@ function frame(time: number): void {
     throttle: berg.throttle,
     rudder: berg.rudder,
   });
-  hud.drawRadar(berg.position.x, berg.position.z, viewYaw, enemies, berg.radius);
+  hud.drawRadar(berg.position.x, berg.position.z, viewYaw, enemies, berg.radius, treasure.chests);
 
   renderer.render(scene, chase.camera);
   input.endFrame();
@@ -456,6 +552,11 @@ if (import.meta.env.DEV) {
       addFish: (n: number) => (fish += n),
       shop,
       title,
+      treasure,
+      progress,
+      spawnTreasure: (item?: string) => spawnTreasure(null, item),
+      Penguin,
+      thumbnail,
       unlockAll: () => {
         for (const k of Object.keys(TOWER_INFO) as TowerKind[]) {
           if (TOWER_INFO[k].unlock) shop.unlock(k);

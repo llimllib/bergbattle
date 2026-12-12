@@ -1,33 +1,28 @@
 import * as THREE from "three";
-
-const BLACK = 0x252b3a;
-const WHITE = 0xf7f7f2;
-const ORANGE = 0xff7a1a;
-const BEAK = 0xf2a024;
+import {
+  type Headband,
+  buildBandanna,
+  hat as hatById,
+  headband as headbandById,
+} from "./cosmetics";
+import { CREATURES, type CreatureInfo, type CreatureParts, type Species } from "./creatures";
 
 const WALK_SPEED = 3.2;
 const TURN_SPEED = 2.6;
 
-function mat(color: number, roughness = 0.6): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness });
+export interface Look {
+  species: Species;
+  headband: string;
+  hat: string;
 }
 
-function blob(
-  color: THREE.Material,
-  r: number,
-  pos: [number, number, number],
-  scale: [number, number, number] = [1, 1, 1],
-): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), color);
-  m.position.set(...pos);
-  m.scale.set(...scale);
-  return m;
-}
+export const DEFAULT_LOOK: Look = { species: "penguin", headband: "orange", hat: "none" };
 
 export interface PenguinOptions {
-  /** Bandanna color. */
+  /** Bandanna color override (troops, the catapult volunteer). */
   band?: number;
   scale?: number;
+  look?: Look;
 }
 
 export interface WalkInput {
@@ -35,124 +30,77 @@ export interface WalkInput {
   turn: number; // -1..1, positive = turn right
 }
 
-/** A battle-ready penguin. Lives in the iceberg's local frame and faces +Z. */
+/**
+ * A battle-ready critter (a penguin by default). Lives in the iceberg's local frame
+ * and faces +Z. The model is rebuilt whenever the look changes.
+ */
 export class Penguin {
   readonly root = new THREE.Group();
   /** Position on the deck in the berg's local frame. */
   readonly local = new THREE.Vector3();
   yaw = 0;
+  /** 0 = standing, 1 = belly-sliding. */
+  slide = 0;
+  /** Leaning back (radians), e.g. napping against a crag on the title screen. */
+  lean = 0;
+  /** Lying on a side (radians). */
+  roll = 0;
+  look: Look;
+  creature: CreatureInfo;
 
-  private readonly body = new THREE.Group();
-  private readonly flipperL = new THREE.Group();
-  private readonly flipperR = new THREE.Group();
-  private readonly footL: THREE.Mesh;
-  private readonly footR: THREE.Mesh;
-  private readonly tails: THREE.Group[] = [];
+  private parts!: CreatureParts;
+  private tails: THREE.Group[] = [];
   private walkPhase = 0;
   private walkAmount = 0;
   private grip = 0;
-  /** 0 = standing, 1 = belly-sliding. */
-  slide = 0;
-  /** Leaning back (radians), e.g. resting against a crag on the title screen. */
-  lean = 0;
-  private readonly openEyes: THREE.Object3D[] = [];
-  private readonly closedEyes: THREE.Object3D[] = [];
+  private readonly bandOverride: number | undefined;
+  private readonly baseScale: number;
 
   constructor(opts: PenguinOptions = {}) {
-    const black = mat(BLACK, 0.45);
-    const white = mat(WHITE, 0.7);
-    const orange = mat(ORANGE, 0.8);
-    const band = mat(opts.band ?? ORANGE, 0.8);
-    const beak = mat(BEAK, 0.4);
-
-    this.root.add(this.body);
-    const b = this.body;
-    b.add(blob(black, 1, [0, 0.65, 0], [0.46, 0.62, 0.42]));
-    b.add(blob(white, 1, [0, 0.6, 0.12], [0.38, 0.5, 0.33]));
-    b.add(blob(black, 0.3, [0, 1.27, 0.02]));
-    const lidMat = mat(0xe8eef4, 0.6);
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Group();
-      eye.add(blob(white, 0.085, [s * 0.1, 1.31, 0.24]));
-      eye.add(blob(mat(0x0a0a0a, 0.2), 0.045, [s * 0.105, 1.31, 0.31]));
-      eye.add(blob(mat(0xffffff, 0.1), 0.014, [s * 0.105 + 0.015, 1.33, 0.35]));
-      b.add(eye);
-      this.openEyes.push(eye);
-      // Closed: a sleepy little curve where the eye was.
-      const lid = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 6, 12, Math.PI), lidMat);
-      lid.position.set(s * 0.1, 1.315, 0.305);
-      lid.rotation.set(-0.25, s * 0.35, Math.PI);
-      lid.visible = false;
-      b.add(lid);
-      this.closedEyes.push(lid);
-    }
-    const beakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 10), beak);
-    beakMesh.rotation.x = Math.PI / 2;
-    beakMesh.position.set(0, 1.22, 0.38);
-    b.add(beakMesh);
-
-    // Flippers pivot at the shoulder.
-    for (const [g, s] of [
-      [this.flipperL, 1],
-      [this.flipperR, -1],
-    ] as const) {
-      g.position.set(s * 0.4, 0.98, 0);
-      const f = blob(black, 1, [s * 0.06, -0.32, 0], [0.08, 0.36, 0.17]);
-      f.rotation.z = s * 0.15;
-      g.add(f);
-      b.add(g);
-    }
-
-    this.footL = blob(orange, 1, [0.16, 0.04, 0.14], [0.12, 0.045, 0.2]);
-    this.footR = blob(orange, 1, [-0.16, 0.04, 0.14], [0.12, 0.045, 0.2]);
-    this.root.add(this.footL, this.footR);
-
-    this.buildBandanna(band);
-    this.root.scale.setScalar(opts.scale ?? 1);
+    this.look = opts.look ?? DEFAULT_LOOK;
+    this.creature = CREATURES[this.look.species];
+    this.bandOverride = opts.band;
+    this.baseScale = opts.scale ?? 1;
     this.root.rotation.order = "YXZ";
+    this.build();
+  }
 
+  /** Swap creature/headband/hat, rebuilding the model in place. */
+  setLook(look: Look): void {
+    this.look = look;
+    this.creature = CREATURES[look.species];
+    this.root.clear();
+    this.build();
+  }
+
+  private build(): void {
+    const parts = this.creature.build();
+    this.parts = parts;
+    this.root.add(parts.body);
+    // Penguins' feet hang off the root so the body can waddle over them.
+    if (this.creature.gait === "waddle") this.root.add(parts.footL, parts.footR);
+
+    const band: Headband =
+      this.bandOverride !== undefined
+        ? { id: "custom", name: "", color: this.bandOverride, accent: 0xffffff, pattern: "dots" }
+        : headbandById(this.look.headband);
+    const bandanna = buildBandanna(parts.head, band);
+    parts.body.add(bandanna.group);
+    this.tails = bandanna.tails;
+
+    const hat = hatById(this.look.hat).build(parts.head.r);
+    hat.position.set(0, parts.head.y, parts.head.z);
+    parts.body.add(hat);
+
+    this.root.scale.setScalar(this.baseScale * this.creature.scale);
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = true;
     });
   }
 
-  private buildBandanna(cloth: THREE.Material): void {
-    // Band wrapped around the forehead, tilted slightly.
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.055, 8, 28), cloth);
-    band.rotation.x = Math.PI / 2 - 0.25;
-    band.position.set(0, 1.39, 0.0);
-    band.scale.set(1.02, 1.0, 1.6);
-    this.body.add(band);
-
-    // White polka dots on the band.
-    const dot = mat(WHITE, 0.8);
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const d = blob(dot, 0.018, [Math.sin(a) * 0.335, 0, Math.cos(a) * 0.335]);
-      const holder = new THREE.Group();
-      holder.position.set(0, 1.39 + Math.cos(a) * 0.072, 0);
-      holder.add(d);
-      this.body.add(holder);
-    }
-
-    // Knot and fluttering tails at the back.
-    const knot = blob(cloth, 0.075, [0, 1.36, -0.31], [1.2, 0.9, 0.8]);
-    this.body.add(knot);
-    for (const s of [-1, 1]) {
-      const tail = new THREE.Group();
-      tail.position.set(s * 0.04, 1.36, -0.33);
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.34), cloth);
-      strip.position.z = -0.17;
-      tail.add(strip);
-      tail.rotation.set(-0.7, s * 0.35, 0);
-      this.tails.push(tail);
-      this.body.add(tail);
-    }
-  }
-
   walk(dt: number, input: WalkInput): void {
-    this.yaw -= input.turn * TURN_SPEED * dt;
-    const step = input.forward * WALK_SPEED * dt;
+    this.yaw -= input.turn * TURN_SPEED * this.creature.turn * dt;
+    const step = input.forward * WALK_SPEED * this.creature.walk * dt;
     this.local.x += Math.sin(this.yaw) * step;
     this.local.z += Math.cos(this.yaw) * step;
     const moving = Math.min(1, Math.abs(input.forward) + Math.abs(input.turn) * 0.5);
@@ -160,8 +108,8 @@ export class Penguin {
   }
 
   setEyesClosed(closed: boolean): void {
-    for (const e of this.openEyes) e.visible = !closed;
-    for (const e of this.closedEyes) e.visible = closed;
+    for (const e of this.parts.openEyes) e.visible = !closed;
+    for (const e of this.parts.closedEyes) e.visible = closed;
   }
 
   /** Walk (or slide) toward a deck spot. Returns true once there. */
@@ -243,28 +191,53 @@ export class Penguin {
 
   /** Update the model pose. `wind` is apparent wind speed for the bandanna tails. */
   animate(dt: number, t: number, gripping: boolean, wind: number): void {
+    const sc = this.root.scale.y;
     this.root.position.copy(this.local);
     this.root.rotation.y = this.yaw;
-    // Belly slide: tip forward onto the belly, flippers swept back.
+    // Belly slide: tip forward onto the belly. Napping: lean back / roll onto a side.
     this.root.rotation.x = this.slide * 1.35 - this.lean;
-    this.root.position.y += this.slide * 0.35 * this.root.scale.y;
-    // Lying back pivots at the feet; lift a little so the back rests on the snow.
-    this.root.position.y += Math.max(0, Math.sin(this.lean)) * 0.32 * this.root.scale.y;
+    this.root.rotation.z = this.roll;
+    this.root.position.y += this.slide * 0.35 * sc;
+    const lift = this.creature.rest.lift;
+    this.root.position.y +=
+      (Math.max(0, Math.sin(this.lean)) + Math.abs(Math.sin(this.roll))) * lift * sc;
 
     this.walkPhase += dt * 11 * this.walkAmount;
     const w = this.walkAmount;
     const s = Math.sin(this.walkPhase);
-    this.body.rotation.z = s * 0.14 * w;
-    this.body.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.05 * w + Math.sin(t * 2) * 0.008;
-    this.footL.position.z = 0.14 + s * 0.14 * w;
-    this.footR.position.z = 0.14 - s * 0.14 * w;
-    this.footL.position.y = 0.04 + Math.max(0, s) * 0.06 * w;
-    this.footR.position.y = 0.04 + Math.max(0, -s) * 0.06 * w;
-
+    const p = this.parts;
     this.grip += ((gripping ? 1 : 0) - this.grip) * Math.min(1, dt * 6);
-    const flap = 0.25 * w + Math.sin(t * 1.5) * 0.03;
-    this.flipperL.rotation.set(-1.3 * this.grip, 0, flap + 0.35 * this.grip);
-    this.flipperR.rotation.set(-1.3 * this.grip, 0, -flap - 0.35 * this.grip);
+
+    if (this.creature.gait === "waddle") {
+      p.body.rotation.z = s * 0.14 * w;
+      p.body.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.05 * w + Math.sin(t * 2) * 0.008;
+      p.footL.position.z = 0.14 + s * 0.14 * w;
+      p.footR.position.z = 0.14 - s * 0.14 * w;
+      p.footL.position.y = 0.04 + Math.max(0, s) * 0.06 * w;
+      p.footR.position.y = 0.04 + Math.max(0, -s) * 0.06 * w;
+      const flap = 0.25 * w + Math.sin(t * 1.5) * 0.03;
+      p.armL.rotation.set(-1.3 * this.grip, 0, flap + 0.35 * this.grip);
+      p.armR.rotation.set(-1.3 * this.grip, 0, -flap - 0.35 * this.grip);
+    } else if (this.creature.gait === "trot") {
+      // Diagonal pairs of legs swing together; a little bounce in the step.
+      const swing = s * 0.6 * w;
+      p.armL.rotation.x = swing - 0.9 * this.grip;
+      p.armR.rotation.x = -swing - 0.9 * this.grip;
+      p.footL.rotation.x = -swing;
+      p.footR.rotation.x = swing;
+      p.body.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.06 * w + Math.sin(t * 2) * 0.008;
+      p.body.rotation.x = Math.sin(this.walkPhase * 2) * 0.03 * w;
+    } else {
+      // Seal pup: a happy belly-wiggle.
+      p.body.rotation.y = s * 0.12 * w;
+      p.body.position.y = Math.abs(s) * 0.05 * w + Math.sin(t * 2) * 0.01;
+      p.body.scale.z = 1 + Math.sin(this.walkPhase * 2) * 0.04 * w;
+      const flap = Math.sin(this.walkPhase) * 0.6 * w + Math.sin(t * 1.5) * 0.05;
+      p.armL.rotation.set(-0.6 * this.grip, flap, 0.2);
+      p.armR.rotation.set(-0.6 * this.grip, -flap, -0.2);
+      p.footL.rotation.y = Math.sin(t * 3 + this.walkPhase) * 0.25;
+    }
+    if (p.wag) p.wag.rotation.y = Math.sin(t * (4 + w * 6)) * (0.25 + w * 0.2);
 
     const flutter = 0.15 + Math.min(1, wind / 4) * 0.5;
     this.tails.forEach((tail, i) => {

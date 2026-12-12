@@ -1,5 +1,8 @@
+import { HATS, HEADBANDS, headbandTexture } from "./cosmetics";
+import { CREATURES, SPECIES_ORDER, type Species, isUnlocked } from "./creatures";
 import { ENEMY_MODELS, ENEMY_STATS, type EnemyKind } from "./enemies";
-import { loadFound } from "./save";
+import { Penguin } from "./penguin";
+import { loadCosmetics, loadFound, loadLook, loadStats, saveLook } from "./save";
 import { thumbnail } from "./thumbs";
 import { SHOP_ORDER, TOWER_INFO, TOWER_ORDER, type TowerKind, createTower } from "./towers";
 
@@ -107,6 +110,154 @@ export class MenuPanel {
     }
     card.append(img, text);
     return card;
+  }
+
+  showWardrobe(parent: HTMLElement): void {
+    this.titleEl.textContent = "Wardrobe";
+    this.renderWardrobe();
+    parent.append(this.el);
+  }
+
+  private renderWardrobe(): void {
+    const stats = loadStats();
+    const found = loadCosmetics();
+    const saved = loadLook();
+    const look = {
+      species: (saved.species in CREATURES && isUnlocked(saved.species as Species, stats)
+        ? saved.species
+        : "penguin") as Species,
+      headband:
+        saved.headband === "orange" || found.has(`band:${saved.headband}`)
+          ? saved.headband
+          : "orange",
+      hat: saved.hat === "none" || found.has(`hat:${saved.hat}`) ? saved.hat : "none",
+    };
+    const choose = (change: Partial<typeof look>) => {
+      saveLook({ ...look, ...change });
+      const scroll = this.body.scrollTop;
+      this.renderWardrobe();
+      this.body.scrollTop = scroll;
+    };
+
+    // Left: the big preview.
+    const preview = h("div", "wardrobe-preview");
+    const img = h("img");
+    img.src = picture(`look:${look.species}:${look.headband}:${look.hat}`, () => {
+      const p = new Penguin({ look });
+      p.animate(0, 0, false, 0);
+      p.root.position.set(0, 0, 0);
+      return thumbnail(p.root, { size: 300, yaw: 0.55 });
+    });
+    const info = CREATURES[look.species];
+    preview.append(img, h("b", "", info.name), h("p", "", info.perk));
+
+    // Right: the choices.
+    const choices = h("div", "wardrobe-choices");
+    choices.append(h("h3", "", "Creature"));
+    choices.append(
+      this.grid(
+        SPECIES_ORDER.map((sp) => {
+          const c = CREATURES[sp];
+          const open = isUnlocked(sp, stats);
+          const card = h(
+            "button",
+            `card pick${open ? "" : " locked"}${sp === look.species ? " chosen" : ""}`,
+          );
+          const pic = h("img");
+          pic.src = picture(`creature:${sp}:${open}`, () => {
+            const p = new Penguin({ look: { species: sp, headband: "orange", hat: "none" } });
+            p.animate(0, 0, false, 0);
+            p.root.position.set(0, 0, 0);
+            return thumbnail(p.root, { silhouette: !open, yaw: 0.7 });
+          });
+          const text = h("div", "card-text");
+          if (open) {
+            text.append(h("b", "", c.name), h("p", "", c.blurb));
+          } else {
+            const u = c.unlock!;
+            const have = Math.min(u.goal, u.progress(stats));
+            const bar = h("div", "progress");
+            bar.append(h("span"));
+            (bar.firstChild as HTMLElement).style.width = `${(have / u.goal) * 100}%`;
+            text.append(
+              h("b", "", c.name),
+              h("p", "", `🔒 ${u.text}`),
+              bar,
+              h("div", "facts", `${have.toLocaleString()} / ${u.goal.toLocaleString()}`),
+            );
+          }
+          card.append(pic, text);
+          card.disabled = !open;
+          card.addEventListener("click", () => choose({ species: sp }));
+          return card;
+        }),
+      ),
+    );
+
+    choices.append(h("h3", "", "Headband"));
+    const bands = h("div", "swatches");
+    for (const band of HEADBANDS) {
+      const have = band.id === "orange" || found.has(`band:${band.id}`);
+      const b = h(
+        "button",
+        `swatch${have ? "" : " locked"}${band.id === look.headband ? " chosen" : ""}`,
+      );
+      b.title = have ? band.name : "Not found yet: look for treasure in the sea!";
+      if (have) {
+        const canvas = headbandTexture(band).image as HTMLCanvasElement;
+        b.style.backgroundImage = `url(${canvas.toDataURL()})`;
+        b.append(h("span", "", band.name));
+      } else {
+        b.append(h("span", "", "???"));
+      }
+      b.disabled = !have;
+      b.addEventListener("click", () => choose({ headband: band.id }));
+      bands.append(b);
+    }
+    choices.append(bands);
+
+    choices.append(h("h3", "", "Hat"));
+    choices.append(
+      this.grid(
+        HATS.map((hat) => {
+          const have = hat.id === "none" || found.has(`hat:${hat.id}`);
+          const card = h(
+            "button",
+            `card pick small${have ? "" : " locked"}${hat.id === look.hat ? " chosen" : ""}`,
+          );
+          const pic = h("img");
+          if (hat.id !== "none") {
+            pic.src = picture(`hat:${hat.id}:${have}`, () =>
+              thumbnail(hat.build(0.3), { silhouette: !have, yaw: 0.5 }),
+            );
+            card.append(pic);
+          }
+          card.append(
+            h(
+              "div",
+              "card-text",
+              `<b>${have ? hat.name : "???"}</b>${have ? "" : "<p>Look for treasure in the sea!</p>"}`,
+            ),
+          );
+          card.disabled = !have;
+          card.addEventListener("click", () => choose({ hat: hat.id }));
+          return card;
+        }),
+      ),
+    );
+    const total = HEADBANDS.length + HATS.length - 2;
+    const got = [...found].filter((id) => id.startsWith("band:") || id.startsWith("hat:")).length;
+    choices.append(
+      h(
+        "p",
+        "menu-sub",
+        `Found ${got} of ${total} hats and headbands. Treasure chests float in the sea after some waves; sail the berg over them. The Walrus Warlord always drops one.`,
+      ),
+    );
+
+    const layout = h("div", "wardrobe");
+    layout.append(preview, choices);
+    this.body.replaceChildren(layout);
   }
 
   private page = 0;
@@ -235,6 +386,18 @@ const HOW_TO_PLAY: Lesson[] = [
         up in a second row of buttons, picked with ${k("Shift")} + a number.</li>
         <li>He also sells Snow Patches that repair your berg.</li>
         <li>Everything you buy goes into your Weapons field guide on the start screen.</li>
+      </ul>`,
+  },
+  {
+    title: "Creatures and treasure",
+    html: `
+      <ul>
+        <li>Open the <b>Wardrobe</b> on the start screen to change who you play as and what you wear.</li>
+        <li>New creatures are earned through achievements: repel wave 10, sink 50 otters, beat 4 Walrus
+        Warlords… Each has a small perk, like walking faster or building further away.</li>
+        <li>Hats and headbands are <b>found</b>. After some waves a treasure chest bobs up in the
+        sea under a beam of golden light (it's a gold star on the radar). Sail the berg over it to
+        haul it aboard. The Walrus Warlord always drops one.</li>
       </ul>`,
   },
   {

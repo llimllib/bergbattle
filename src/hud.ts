@@ -244,6 +244,7 @@ export class Hud {
     viewYaw: number,
     enemies: readonly Enemy[],
     bergRadius: number,
+    treasure: readonly { pos: { x: number; z: number } }[] = [],
   ): void {
     const c = this.radarCtx;
     const w = this.radar.width;
@@ -268,6 +269,24 @@ export class Hud {
     c.beginPath();
     c.arc(r, r, Math.max(3, bergRadius * scale), 0, Math.PI * 2);
     c.fill();
+    // Treasure: gold stars, pinned to the rim when out of range.
+    for (const chest of treasure) {
+      let [x, y] = toScreen(chest.pos.x, chest.pos.z);
+      const d = Math.hypot(x - r, y - r);
+      if (d > r - 6) {
+        x = r + ((x - r) / d) * (r - 6);
+        y = r + ((y - r) / d) * (r - 6);
+      }
+      c.fillStyle = "#ffd84a";
+      c.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
+        const rr = k % 2 ? 2.5 : 6;
+        c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      c.closePath();
+      c.fill();
+    }
     for (const e of enemies) {
       if (!e.alive) continue;
       let [x, y] = toScreen(e.pos.x, e.pos.z);

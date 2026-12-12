@@ -89,6 +89,17 @@ try {
     const locked = await page.$$eval(".menu-panel .card.locked", (els) => els.length);
     assert(cards === 18 && locked === 10, `weapons guide: ${cards} cards, ${locked} locked`);
     await page.keyboard.press("Escape");
+    // Wardrobe: a fresh player is a plain penguin; everything else is locked or unfound.
+    await page.click("#wardrobe");
+    await page.waitForSelector(".wardrobe");
+    const creatures = await page.$$eval(".wardrobe .card-grid:first-of-type .card.pick", (els) =>
+      els.map((e) => e.classList.contains("locked")),
+    );
+    assert(
+      creatures.length === 8 && creatures.filter((l) => !l).length === 1,
+      `wardrobe creatures: ${JSON.stringify(creatures)}`,
+    );
+    await page.keyboard.press("Escape");
     // How to Play: page through to the end.
     await page.click("#howto");
     let pages = 1;
@@ -231,6 +242,20 @@ try {
     await page.keyboard.press("Escape");
     const built = await page.evaluate(() => window.bb.builder.towers.map((t) => t.kind));
     assert(built.includes(kind), `couldn't build ${kind}: ${await page.textContent("#toast")}`);
+  });
+
+  await check("treasure chests are collected by sailing over them", async () => {
+    await page.evaluate(() => window.bb.spawnTreasure("hat:beanie"));
+    await page.waitForFunction(() => window.bb.treasure.chests.length === 1);
+    await page.evaluate(() => {
+      const c = window.bb.treasure.chests[0];
+      window.bb.berg.position.set(c.pos.x, 0, c.pos.z);
+    });
+    await page.waitForFunction(() => window.bb.treasure.chests.length === 0, null, {
+      timeout: 5000,
+    });
+    const found = await page.evaluate(() => localStorage.getItem("bergbattle.cosmetics"));
+    assert(found?.includes("hat:beanie"), `beanie not saved: ${found}`);
   });
 
   await check("every enemy type spawns and sinks", async () => {

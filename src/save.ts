@@ -22,3 +22,78 @@ export function markFound(kind: TowerKind): void {
     // Private browsing or storage disabled: discoveries just won't persist.
   }
 }
+
+/** Lifetime stats, used for creature achievements. */
+export interface Stats {
+  sunk: number;
+  sunkByKind: Record<string, number>;
+  bestWave: number;
+  sailed: number;
+  peddlerBuys: number;
+}
+
+const STATS_KEY = "bergbattle.stats";
+const COSMETICS_KEY = "bergbattle.cosmetics";
+const LOOK_KEY = "bergbattle.look";
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? { ...fallback, ...(JSON.parse(raw) as T) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage unavailable: progress just won't persist.
+  }
+}
+
+export function loadStats(): Stats {
+  return read<Stats>(STATS_KEY, {
+    sunk: 0,
+    sunkByKind: {},
+    bestWave: 0,
+    sailed: 0,
+    peddlerBuys: 0,
+  });
+}
+
+export function saveStats(s: Stats): void {
+  write(STATS_KEY, s);
+}
+
+/** Hats and headbands found as treasure (ids). */
+export function loadCosmetics(): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COSMETICS_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function markCosmetic(id: string): void {
+  const found = loadCosmetics();
+  found.add(id);
+  write(COSMETICS_KEY, [...found]);
+}
+
+/** What the player has chosen to wear. Ids are validated by the caller. */
+export interface SavedLook {
+  species: string;
+  headband: string;
+  hat: string;
+}
+
+export function loadLook(): SavedLook {
+  return read<SavedLook>(LOOK_KEY, { species: "penguin", headband: "orange", hat: "none" });
+}
+
+export function saveLook(look: SavedLook): void {
+  write(LOOK_KEY, look);
+}

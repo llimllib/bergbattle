@@ -20,6 +20,8 @@ export function sellValue(t: Tower): number {
 /** Lets the penguin place and sell towers on the berg deck with the mouse. */
 export class Builder {
   selected: TowerKind | null = null;
+  /** Extra reach from the chosen creature (Emperor penguins have long flippers). */
+  reachBonus = 0;
   readonly towers: Tower[] = [];
   private readonly grid: BuildGrid<Tower>;
   private hover: Cell | null = null;
@@ -83,7 +85,7 @@ export class Builder {
     this.rangeRing.visible = false;
     this.reachRing.visible = active && this.selected !== null;
     this.reachRing.position.set(penguinLocal.x, DECK_Y + 0.03, penguinLocal.z);
-    this.reachRing.scale.setScalar(BUILD_RANGE);
+    this.reachRing.scale.setScalar(BUILD_RANGE + this.reachBonus);
 
     const c = this.hover;
     if (!c) return;
@@ -195,7 +197,7 @@ export class Builder {
 
   private inReach(c: Cell, penguinLocal: THREE.Vector3): boolean {
     const { x, z } = this.grid.center(c);
-    return Math.hypot(x - penguinLocal.x, z - penguinLocal.z) <= BUILD_RANGE;
+    return Math.hypot(x - penguinLocal.x, z - penguinLocal.z) <= BUILD_RANGE + this.reachBonus;
   }
 
   private showTile(x: number, z: number, color: THREE.Color): void {

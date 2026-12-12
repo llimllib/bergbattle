@@ -51,6 +51,23 @@ The peddler also sells a Snow Patch (+20 berg health).
 | Penguin Catapult | 25 | 22 | Belly-flopping penguin, big splash damage |
 | Snow Golem | 20 | 18 | Rim only; punches raiders off the hull |
 
+### Creatures and the Wardrobe
+
+Pick who you play as (and what you wear) in the **Wardrobe** on the start screen. Creatures are
+earned with achievements tracked across games; hats and headbands are found in treasure chests
+that float up after some waves (sail the berg over them; the Walrus Warlord always drops one).
+
+| Creature | Achievement | Perk |
+| --- | --- | --- |
+| Adélie Penguin | (start) | Well-rounded |
+| Emperor Penguin | Repel wave 10 | +1.5 build reach, a bit slower |
+| Rockhopper Penguin | Sail 1,000 meters | Faster walking and turning |
+| Little Blue Penguin | Sink 50 otters | Fastest walker, shorter reach |
+| Puffin | Buy 5 Peddler weapons | Peddler prices 15% cheaper |
+| Seal Pup | Defeat 4 Walrus Warlords | Belly-slides a little faster |
+| Arctic Fox | Sink 25 skua bombers | Very nimble |
+| Polar Bear Cub | Sink 300 raiders | Bear hug damages raiders clinging nearby; slow |
+
 ### Raiders
 
 Walrus rafts, seal kayaks, otter packs, narwhal lancers (charge for a ramming hit), armored
