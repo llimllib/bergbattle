@@ -2,9 +2,17 @@ import { HATS, HEADBANDS, headbandTexture } from "./cosmetics";
 import { CREATURES, SPECIES_ORDER, type Species, isUnlocked } from "./creatures";
 import { ENEMY_MODELS, ENEMY_STATS, type EnemyKind } from "./enemies";
 import { Penguin } from "./penguin";
-import { loadCosmetics, loadFound, loadLook, loadStats, saveLook } from "./save";
+import { loadCosmetics, loadFound, loadKnownMerges, loadLook, loadStats, saveLook } from "./save";
 import { thumbnail } from "./thumbs";
-import { MERGES, SHOP_ORDER, TOWER_INFO, TOWER_ORDER, type TowerKind, createTower } from "./towers";
+import {
+  MERGES,
+  SHOP_ORDER,
+  TOWER_INFO,
+  TOWER_ORDER,
+  type TowerKind,
+  createTower,
+  mergeKnown,
+} from "./towers";
 
 /** Cache rendered pictures: they only need drawing once per page load. */
 const pictures = new Map<string, string>();
@@ -63,6 +71,7 @@ export class MenuPanel {
   showWeapons(parent: HTMLElement): void {
     this.titleEl.textContent = "Weapons";
     const found = loadFound();
+    const knownMerges = loadKnownMerges();
     const total = TOWER_ORDER.length + SHOP_ORDER.length;
     const known = TOWER_ORDER.length + SHOP_ORDER.filter((k) => found.has(k)).length;
     this.body.replaceChildren(
@@ -80,14 +89,23 @@ export class MenuPanel {
       h(
         "p",
         "menu-sub",
-        "Pick a defense and click it onto a matching one to merge them into something better.",
+        "Pick a defense and click it onto a matching one to merge them into something better. Some recipes are secret: experiment, or buy a rumor from the Puffin Peddler.",
       ),
       this.grid(
         MERGES.map((m) => {
-          const card = this.weaponCard(m.result, true);
-          const facts = card.querySelector(".facts");
-          if (facts) {
-            facts.textContent = `${TOWER_INFO[m.parts[0]].name} + ${TOWER_INFO[m.parts[1]].name}`;
+          const revealed = mergeKnown(m, knownMerges);
+          const card = this.weaponCard(m.result, revealed);
+          if (revealed) {
+            const facts = card.querySelector(".facts");
+            if (facts) {
+              facts.textContent = `${TOWER_INFO[m.parts[0]].name} + ${TOWER_INFO[m.parts[1]].name}`;
+            }
+          } else {
+            const text = card.querySelector(".card-text");
+            text?.replaceChildren(
+              h("b", "", "??? + ???"),
+              h("p", "", "A secret recipe. Try merging defenses, or ask the Puffin Peddler."),
+            );
           }
           return card;
         }),
@@ -363,7 +381,8 @@ const HOW_TO_PLAY: Lesson[] = [
         <li>Click to build. Right-click a defense to sell it for two thirds of what it cost.</li>
         <li><b>Merging:</b> pick a Snowball Blaster and click it onto a Frost Sprayer or an Ice
         Cannon (or the other way round) to merge them into a Blizzard Blaster or a Snowball
-        Barrage. A gold square means they'll merge.</li>
+        Barrage. A gold square means they'll merge. There are <b>secret recipes</b> too:
+        experiment, or buy a rumor from the Puffin Peddler.</li>
         <li>Some defenses only fit on the edge of the berg (Avalanche Chute), or the front edge
         (Spiked Prow).</li>
         <li>Everything costs 🐟 fish. You earn fish by sinking raiders and surviving waves. A

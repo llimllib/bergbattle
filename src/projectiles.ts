@@ -14,7 +14,9 @@ export type ShotLook =
   | "slush"
   | "penguin"
   | "spear"
-  | "megaball";
+  | "megaball"
+  | "fish"
+  | "glacier";
 
 export interface Shot {
   from: THREE.Vector3;
@@ -28,6 +30,10 @@ export interface Shot {
   pierce?: boolean;
   /** Extra effect where it lands. */
   onImpact?: ((at: THREE.Vector3) => void) | undefined;
+  /** Called for every enemy this shot damages. */
+  onHit?: ((e: Enemy) => void) | undefined;
+  /** Which weapon fired it (credited for kills, e.g. "fish"). */
+  by?: string | undefined;
 }
 
 interface Projectile {
@@ -64,6 +70,15 @@ const MESHES: Record<ShotLook, () => THREE.Object3D> = (() => {
   const slush = new THREE.IcosahedronGeometry(0.4, 1);
   const spear = new THREE.ConeGeometry(0.12, 2.4, 6).rotateX(Math.PI / 2);
   const megaball = new THREE.SphereGeometry(0.5, 14, 10);
+  const glacier = new THREE.IcosahedronGeometry(0.55, 0);
+  const fishBody = new THREE.SphereGeometry(0.25, 12, 8);
+  const fishTail = new THREE.ConeGeometry(0.18, 0.25, 4);
+  const fishMat = new THREE.MeshStandardMaterial({
+    color: 0x9fc3d8,
+    roughness: 0.25,
+    metalness: 0.4,
+  });
+  const fishEye = new THREE.MeshBasicMaterial({ color: 0x111111 });
   const flyer = new Penguin({ band: 0xffd23c, scale: 0.45 }).root;
   flyer.rotation.x = 1.3; // belly-first
   const helmet = new THREE.Mesh(
@@ -77,6 +92,23 @@ const MESHES: Record<ShotLook, () => THREE.Object3D> = (() => {
     slush: () => new THREE.Mesh(slush, slushMat),
     spear: () => new THREE.Mesh(spear, iceMat),
     megaball: () => new THREE.Mesh(megaball, snowMat),
+    glacier: () => new THREE.Mesh(glacier, iceMat),
+    fish: () => {
+      // A frozen fish, tail and all.
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(fishBody, fishMat);
+      body.scale.set(0.45, 0.6, 1.3);
+      g.add(body);
+      const tail = new THREE.Mesh(fishTail, fishMat);
+      tail.position.z = -0.42;
+      tail.rotation.x = -Math.PI / 2;
+      tail.scale.set(1, 1, 0.25);
+      g.add(tail);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), fishEye);
+      eye.position.set(0.1, 0.06, 0.25);
+      g.add(eye);
+      return g;
+    },
     penguin: () => {
       const g = new THREE.Group();
       g.add(flyer.clone());
@@ -103,6 +135,8 @@ const IMPACT: Record<ShotLook, { count: number; speed: number; size: number; ice
   penguin: { count: 40, speed: 8, size: 0.25, ice: true },
   spear: { count: 12, speed: 4, size: 0.15, ice: true },
   megaball: { count: 30, speed: 6, size: 0.22, ice: false },
+  glacier: { count: 36, speed: 7, size: 0.28, ice: true },
+  fish: { count: 16, speed: 5, size: 0.16, ice: true },
 };
 
 /** Ballistic projectiles that land where they were aimed and damage everything nearby. */
@@ -122,7 +156,9 @@ export class Projectiles {
     const vel = shot.to.clone().sub(shot.from).divideScalar(T);
     vel.y += 0.5 * GRAVITY * T;
     this.group.add(mesh);
-    const spinning = ["shard", "snowball", "slush", "megaball"].includes(shot.look);
+    const spinning = ["shard", "snowball", "slush", "megaball", "glacier", "fish"].includes(
+      shot.look,
+    );
     this.live.push({
       mesh,
       shot,
@@ -159,7 +195,8 @@ export class Projectiles {
           if (!e.alive || p.hit.has(e) || Math.abs(e.pos.y - at.y) > 3) continue;
           if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= p.shot.splash + e.stats.radius * 0.5) {
             p.hit.add(e);
-            e.damage(p.shot.damage);
+            e.damage(p.shot.damage, p.shot.by);
+            p.shot.onHit?.(e);
             this.particles.burst(e.pos.clone().setY(e.pos.y + 0.6), 8, 0xbfeaff, 4, 0.12);
           }
         }
@@ -170,7 +207,10 @@ export class Projectiles {
         for (const e of enemies) {
           if (!e.alive) continue;
           const d = Math.hypot(e.pos.x - at.x, e.pos.z - at.z);
-          if (d <= p.shot.splash + e.stats.radius * 0.5) e.damage(p.shot.damage);
+          if (d <= p.shot.splash + e.stats.radius * 0.5) {
+            e.damage(p.shot.damage, p.shot.by);
+            p.shot.onHit?.(e);
+          }
         }
       }
       p.shot.onImpact?.(at.clone());

@@ -153,7 +153,7 @@ export class Decoys {
       }
     }
     for (const e of enemies) {
-      if (!e.alive || e.stats.flying || e.latched) {
+      if (!e.alive || e.stats.flying || e.latched || e.isBeached) {
         e.lure = null;
         continue;
       }

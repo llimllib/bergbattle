@@ -7,8 +7,11 @@ import {
   type Tower,
   type TowerKind,
   createTower,
+  mergeFor,
+  mergeKnown,
   mergeResult,
 } from "./towers";
+import { loadKnownMerges, markMergeKnown } from "./save";
 
 export const BUILD_RANGE = 6;
 const SELL_REFUND = 2 / 3;
@@ -167,10 +170,15 @@ export class Builder {
       this.grid.set(c, tower);
       this.towers.push(tower);
       this.selected = null;
+      const recipe = mergeFor(merged);
+      const discovered = !!recipe && !mergeKnown(recipe, loadKnownMerges());
+      markMergeKnown(merged);
       return {
         ok: true,
         fishDelta: -info.cost,
-        message: `✨ Merged into a ${TOWER_INFO[merged].name}!`,
+        message: discovered
+          ? `🔮 Secret recipe discovered: ${TOWER_INFO[merged].name}!`
+          : `✨ Merged into a ${TOWER_INFO[merged].name}!`,
       };
     }
     if (!this.grid.allows(c, info.placement)) {

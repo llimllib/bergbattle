@@ -82,13 +82,13 @@ try {
     await page.waitForTimeout(1000);
     const later = await page.evaluate(() => window.bb.spawner.countdown);
     assert(later === countdown, "wave timer ran behind the title screen");
-    // Weapons field guide: 8 starting defenses + 10 shop weapons (none found in a fresh
-    // browser) + 2 merges.
+    // Weapons field guide in a fresh browser.
     await page.click("#weapons");
     await page.waitForSelector(".menu-panel .card-grid");
     const cards = await page.$$eval(".menu-panel .card", (els) => els.length);
     const locked = await page.$$eval(".menu-panel .card.locked", (els) => els.length);
-    assert(cards === 20 && locked === 10, `weapons guide: ${cards} cards, ${locked} locked`);
+    // 8 starting + 10 shop + 7 merges; 10 shop weapons and 5 secret recipes are still hidden.
+    assert(cards === 25 && locked === 15, `weapons guide: ${cards} cards, ${locked} locked`);
     await page.keyboard.press("Escape");
     // Wardrobe: a fresh player is a plain penguin; everything else is locked or unfound.
     await page.click("#wardrobe");
@@ -214,6 +214,30 @@ try {
     // Sell it back so later checks start from the same deck.
     await clickDeck(-2, 2, "right");
   });
+
+  await check(
+    "secret recipe: cannon + frost sprayer is discovered as a glacier cannon",
+    async () => {
+      await page.keyboard.press("Digit2");
+      await clickDeck(-2, 2);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Digit3");
+      const [sx, sy] = await screenOf(-2, 2);
+      await page.mouse.move(sx, sy);
+      await page.waitForTimeout(250);
+      const hint = await page.textContent("#toolinfo");
+      assert(hint?.includes("might merge"), `secret not kept secret: ${hint}`);
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Escape");
+      const toast = await page.textContent("#toast");
+      assert(toast?.includes("Glacier Cannon"), `no discovery: ${toast}`);
+      const known = await page.evaluate(() => localStorage.getItem("bergbattle.merges"));
+      assert(known?.includes("glacier"), `discovery not saved: ${known}`);
+      await clickDeck(-2, 2, "right");
+    },
+  );
 
   await check("rim-only defense is refused on the open deck", async () => {
     await page.keyboard.press("Digit4");

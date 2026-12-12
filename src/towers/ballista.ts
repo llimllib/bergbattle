@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Enemy } from "../enemies";
 import {
   Tower,
   type TowerContext,
@@ -17,17 +18,26 @@ const RANGE = 34;
 const RELOAD = 2.6;
 const DAMAGE = 5;
 const SPEED = 55;
+const ZAP_DAMAGE = 2;
+const ZAP_RANGE = 7;
+const ZAP_JUMPS = 2;
 
-/** A big crossbow firing icicle spears that skewer every raider in a line. */
+/**
+ * A big crossbow firing icicle spears that skewer every raider in a line.
+ * The Lightning Spear (merged with an Aurora Lantern) also zaps each raider it skewers.
+ */
 export class IcicleBallista extends Tower {
+  private readonly lightning: boolean;
+  private orb: THREE.Mesh | null = null;
   private readonly turret = new THREE.Group();
   private readonly loaded: THREE.Mesh;
   private readonly muzzle = new THREE.Object3D();
   private yaw = 0;
   private cooldown = 0;
 
-  constructor() {
-    super("ballista");
+  constructor(kind: "ballista" | "lightning" = "ballista") {
+    super(kind);
+    this.lightning = kind === "lightning";
     const r = this.root;
     r.add(mesh(new THREE.CylinderGeometry(0.75, 0.9, 0.45, 10), snow(), [0, 0.22, 0]));
     this.turret.position.y = 0.45;
@@ -49,11 +59,32 @@ export class IcicleBallista extends Tower {
     this.turret.add(this.loaded);
     this.muzzle.position.set(0, 0.55, 1.3);
     this.turret.add(this.muzzle);
+    if (this.lightning) {
+      // An aurora orb crackling on top, wired to the spear.
+      const iron = std(0x2f3a48, 0.4);
+      this.turret.add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.6, 6), iron, [0, 0.75, -0.4]));
+      this.orb = mesh(
+        new THREE.IcosahedronGeometry(0.22, 1),
+        new THREE.MeshStandardMaterial({
+          color: 0x9effd0,
+          emissive: 0x3dffa0,
+          emissiveIntensity: 1.4,
+        }),
+        [0, 1.15, -0.4],
+      );
+      this.turret.add(this.orb);
+      (this.loaded.material as THREE.MeshStandardMaterial).emissive.set(0x3dffa0);
+    }
     shadow(r);
   }
 
   update(ctx: TowerContext): void {
     this.cooldown -= ctx.dt;
+    if (this.orb) {
+      this.orb.rotation.y += ctx.dt * 3;
+      const m = this.orb.material as THREE.MeshStandardMaterial;
+      m.emissive.setHSL(0.35 + Math.sin(ctx.t * 0.7) * 0.15, 1, 0.5);
+    }
     this.loaded.visible = this.cooldown < RELOAD * 0.5;
     this.refreshWorldPos();
     const target = pickTarget(ctx.enemies, this.worldPos, RANGE, { air: false });
@@ -77,6 +108,32 @@ export class IcicleBallista extends Tower {
       splash: 1.1,
       look: "spear",
       pierce: true,
+      onHit: this.lightning ? (e) => this.chainZap(ctx, e) : undefined,
     });
+  }
+
+  /** Lightning leaps from a skewered raider to its nearest neighbors. */
+  private chainZap(ctx: TowerContext, from: Enemy): void {
+    const hit: Enemy[] = [from];
+    let cur = from;
+    for (let j = 0; j < ZAP_JUMPS; j++) {
+      let next: Enemy | null = null;
+      let best = ZAP_RANGE;
+      for (const e of ctx.enemies) {
+        if (!e.alive || hit.includes(e)) continue;
+        const d = e.pos.distanceTo(cur.pos);
+        if (d < best) {
+          best = d;
+          next = e;
+        }
+      }
+      if (!next) break;
+      hit.push(next);
+      cur = next;
+    }
+    const points = hit.map((e) => e.pos.clone().setY(e.pos.y + (e.stats.flying ? 0 : 0.8)));
+    for (const e of hit) e.damage(ZAP_DAMAGE);
+    if (points.length > 1) ctx.zap(points, 0x7affc0);
+    ctx.particles.burst(points[0]!, 8, 0x7affc0, 3, 0.1);
   }
 }

@@ -17,9 +17,17 @@ import { Floes, Wake, buildSky } from "./scenery";
 import { HATS, HEADBANDS } from "./cosmetics";
 import { CREATURES, type Species, isUnlocked } from "./creatures";
 import { Progress, cosmeticName, pickFindable } from "./progress";
-import { loadCosmetics, loadLook, loadStats, markCosmetic, markFound } from "./save";
+import {
+  loadCosmetics,
+  loadKnownMerges,
+  loadLook,
+  loadStats,
+  markCosmetic,
+  markFound,
+  markMergeKnown,
+} from "./save";
 import { Treasure } from "./treasure";
-import { MIN_VISIT_SECONDS, REPAIR, Shop, VISIT_EVERY_WAVES } from "./shop";
+import { MIN_VISIT_SECONDS, REPAIR, RUMOR_COST, Shop, VISIT_EVERY_WAVES } from "./shop";
 import { Spawner } from "./spawner";
 import { TitleScreen } from "./title";
 import { thumbnail } from "./thumbs";
@@ -30,6 +38,8 @@ import {
   TOWER_ORDER,
   type TowerContext,
   type TowerKind,
+  mergeFor,
+  mergeKnown,
 } from "./towers";
 
 const HELM_REACH = 2.2;
@@ -386,6 +396,20 @@ function buyWeapon(kind: TowerKind): void {
   hud.flash(`Unlocked ${TOWER_INFO[kind].name}!${slot <= 10 ? ` (Shift+${slot % 10})` : ""}`);
 }
 
+function buyRumor(): void {
+  const result = shop.rumor;
+  if (!shop.open || !result || fish < RUMOR_COST) return;
+  fish -= RUMOR_COST;
+  markMergeKnown(result);
+  shop.rumorTold();
+  const m = mergeFor(result);
+  if (m) {
+    hud.flash(
+      `🔮 ${TOWER_INFO[m.parts[0]].name} + ${TOWER_INFO[m.parts[1]].name} = ${TOWER_INFO[result].name}!`,
+    );
+  }
+}
+
 function buyRepair(): void {
   if (!shop.open || fish < REPAIR.cost || bergHp >= BERG_MAX_HP) return;
   fish -= REPAIR.cost;
@@ -461,6 +485,12 @@ function updateCombat(dt: number, t: number): void {
     if (e.alive || e.rewarded) continue;
     e.rewarded = true;
     fish += e.stats.reward;
+    // Fish Cannon kills drop bonus fish; raiders reeled onto the berg give one more.
+    const bonus = (e.lastHitBy === "fish" ? 2 : 0) + (e.isBeached ? 1 : 0);
+    if (bonus) {
+      fish += bonus;
+      particles.burst(e.pos.clone().setY(e.pos.y + 1), 10 * bonus, 0x9fc3d8, 4, 0.12);
+    }
     progress.sank(e.kind);
     // The Warlord always drops treasure: his crown, the first time.
     if (e.kind === "warlord") {
@@ -482,6 +512,10 @@ function updateCombat(dt: number, t: number): void {
 function hoverHint(): string | null {
   const m = builder.mergePreview;
   if (m) {
+    const recipe = mergeFor(m.result);
+    if (recipe && !mergeKnown(recipe, loadKnownMerges())) {
+      return `✨ These two might merge into something… Click to find out! (${TOWER_INFO[m.adding].cost} fish)`;
+    }
     return `Merge: ${TOWER_INFO[m.adding].name} + ${TOWER_INFO[m.onto].name} → ${TOWER_INFO[m.result].name} (${TOWER_INFO[m.adding].cost} fish). ${TOWER_INFO[m.result].blurb}`;
   }
   const t = builder.hovered;
@@ -538,7 +572,7 @@ function frame(time: number): void {
   bolts.update(dt);
   shockwaves.update(dt);
   if (!gameOver && title.playing) shop.update(dt, t, berg.radius);
-  hud.updateShop(shop, fish, bergHp, BERG_MAX_HP, spawner, buyWeapon, buyRepair);
+  hud.updateShop(shop, fish, bergHp, BERG_MAX_HP, spawner, buyWeapon, buyRepair, buyRumor);
   footprints.track(penguin.local, penguin.yaw);
   footprints.update(dt);
   berg.deck.update(t);

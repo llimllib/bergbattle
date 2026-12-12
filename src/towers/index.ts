@@ -12,6 +12,7 @@ import { FrostSprayer } from "./frost";
 import { HarpoonStation } from "./harpoon";
 import { SpikedProw } from "./prow";
 import { BallisticTurret } from "./turret";
+import { Whiteout } from "./whiteout";
 
 export * from "./base";
 export { HarpoonStation, HARPOON_RANGE } from "./harpoon";
@@ -26,7 +27,15 @@ export function createTower(kind: TowerKind): Tower {
     case "catapult":
     case "blizzard":
     case "barrage":
+    case "glacier":
+    case "fishcannon":
       return new BallisticTurret(kind);
+    case "whiteout":
+      return new Whiteout();
+    case "lightning":
+      return new IcicleBallista("lightning");
+    case "reel":
+      return new HarpoonStation("reel");
     case "ballista":
       return new IcicleBallista();
     case "aurora":

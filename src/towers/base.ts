@@ -26,7 +26,12 @@ export type TowerKind =
   | "golem"
   // Made by merging two defenses:
   | "blizzard"
-  | "barrage";
+  | "barrage"
+  | "glacier"
+  | "fishcannon"
+  | "whiteout"
+  | "lightning"
+  | "reel";
 
 /** Where on the deck a tower may be built. */
 export type Placement = "deck" | "rim" | "bow";
@@ -219,18 +224,70 @@ export const TOWER_INFO: Record<TowerKind, TowerInfo> = {
     range: 32,
     blurb: "Lobs a giant snowball that bursts into a spray of smaller ones.",
   },
+  glacier: {
+    name: "Glacier Cannon",
+    cost: 20,
+    placement: "deck",
+    range: 36,
+    blurb: "Shells freeze the sea solid where they land, trapping raiders in blocks of ice.",
+  },
+  fishcannon: {
+    name: "Fish Cannon",
+    cost: 20,
+    placement: "deck",
+    range: 34,
+    blurb: "Fires frozen fish. Raiders it sinks drop 2 bonus fish.",
+  },
+  whiteout: {
+    name: "Whiteout",
+    cost: 27,
+    placement: "deck",
+    range: 9,
+    blurb: "A swirling snow cloud that slows and pelts everything nearby, flyers included.",
+  },
+  lightning: {
+    name: "Lightning Spear",
+    cost: 36,
+    placement: "deck",
+    range: 34,
+    blurb: "An icicle spear that pierces a whole line and zaps every raider it skewers.",
+  },
+  reel: {
+    name: "Spiky Spiky Spear Shooter",
+    cost: 23,
+    placement: "deck",
+    range: 45,
+    blurb:
+      "Man it with E. Weaker than a harpoon, but a hit on a raider under 2/3 health has a 50% chance to reel it onto the berg, where it flops about taking damage and gives an extra fish when it sinks.",
+  },
 };
 
 /** Click one defense onto another to merge them into something better. */
 export interface Merge {
   parts: [TowerKind, TowerKind];
   result: TowerKind;
+  /** Hidden in the Weapons guide until discovered (by merging, or a Peddler rumor). */
+  secret: boolean;
 }
 
 export const MERGES: readonly Merge[] = [
-  { parts: ["blaster", "frost"], result: "blizzard" },
-  { parts: ["blaster", "cannon"], result: "barrage" },
+  { parts: ["blaster", "frost"], result: "blizzard", secret: false },
+  { parts: ["blaster", "cannon"], result: "barrage", secret: false },
+  { parts: ["cannon", "frost"], result: "glacier", secret: true },
+  { parts: ["fishery", "cannon"], result: "fishcannon", secret: true },
+  { parts: ["gatling", "blizzard"], result: "whiteout", secret: true },
+  { parts: ["ballista", "aurora"], result: "lightning", secret: true },
+  { parts: ["harpoon", "fishery"], result: "reel", secret: true },
 ];
+
+/** Is this merge's recipe known? Secret ones need discovering (`known` = saved results). */
+export function mergeKnown(m: Merge, known: ReadonlySet<string>): boolean {
+  return !m.secret || known.has(m.result);
+}
+
+export function mergeFor(result: TowerKind): Merge | undefined {
+  return MERGES.find((m) => m.result === result);
+}
 
 /** What `adding` merged onto `existing` makes, if anything (order doesn't matter). */
 export function mergeResult(adding: TowerKind, existing: TowerKind): TowerKind | null {

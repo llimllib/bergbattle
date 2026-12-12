@@ -9,7 +9,7 @@ import {
   buildSkua,
   buildWarlord,
 } from "./enemyModels";
-import type { Iceberg } from "./iceberg";
+import { DECK_Y, type Iceberg } from "./iceberg";
 import { waveHeight } from "./waves";
 
 export type EnemyKind = "raft" | "kayak" | "otter" | "narwhal" | "icebreaker" | "skua" | "warlord";
@@ -138,6 +138,8 @@ export const ENEMY_MODELS: Record<EnemyKind, () => EnemyModel> = {
 };
 
 const FLY_HEIGHT = 9;
+const REEL_TIME = 0.9; // seconds to haul a raider up onto the deck
+const BEACHED_DPS = 2; // damage per second while flopping about on the berg
 const ORBIT_RADIUS = 6;
 const BOMB_INTERVAL = 3;
 const CHARGE_RANGE = 22;
@@ -175,6 +177,12 @@ export class Enemy {
   private bombTimer = BOMB_INTERVAL * Math.random();
   private orbitAngle = Math.random() * Math.PI * 2;
   private readonly frost: THREE.Mesh;
+  private readonly iceBlock: THREE.Mesh;
+  private frozenTimer = 0;
+  /** The weapon that landed the last hit (e.g. "fish" for the Fish Cannon). */
+  lastHitBy: string | undefined;
+  /** Reeled in by a Reel Harpoon: flopping around on the deck at this berg-local spot. */
+  private beached: { spot: THREE.Vector3; from: THREE.Vector3; t: number } | null = null;
   private readonly model: THREE.Group;
   private readonly paddle: THREE.Object3D | null;
   private readonly hpBar: THREE.Mesh;
@@ -207,6 +215,23 @@ export class Enemy {
     this.frost.position.y = 0.05;
     this.frost.visible = false;
     this.root.add(this.frost);
+
+    // A block of ice for when the Glacier Cannon freezes it solid.
+    const r = this.stats.radius;
+    this.iceBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(r * 1.9, r * 1.6, r * 2.2),
+      new THREE.MeshStandardMaterial({
+        color: 0xbfeaff,
+        transparent: true,
+        opacity: 0.55,
+        roughness: 0.1,
+        emissive: 0x2a7aa0,
+        emissiveIntensity: 0.25,
+      }),
+    );
+    this.iceBlock.position.y = r * 0.5;
+    this.iceBlock.visible = false;
+    this.root.add(this.iceBlock);
 
     const w = Math.max(1.2, this.stats.radius * 1.1);
     const bg = new THREE.Mesh(
@@ -241,14 +266,39 @@ export class Enemy {
   }
 
   /** Returns true if this hit killed the enemy. */
-  damage(n: number): boolean {
+  /** On the berg's deck, reeled in by a Reel Harpoon. */
+  get isBeached(): boolean {
+    return this.beached !== null;
+  }
+
+  damage(n: number, by?: string): boolean {
     if (!this.alive) return false;
+    if (by) this.lastHitBy = by;
     let dmg = this.stats.armor ? Math.max(n * 0.25, n - this.stats.armor) : n;
     if (this.frozen) dmg *= 1.5;
     this.hp -= dmg;
     this.hitPulse = 1;
     this.hpGroup.visible = true;
     return !this.alive;
+  }
+
+  /** Frozen solid in a block of ice: can't move, barely gnaws, and is brittle. */
+  freeze(seconds: number): void {
+    if (!this.alive) return;
+    this.applySlow(0.05, seconds);
+    this.frozenTimer = Math.max(this.frozenTimer, seconds);
+    this.stun = Math.max(this.stun, seconds);
+    this.vel.set(0, 0, 0);
+  }
+
+  /** Haul this raider out of the sea and onto the deck (berg-local `spot`). */
+  reelIn(spot: THREE.Vector3): void {
+    if (!this.alive || this.beached || this.kind === "warlord") return;
+    this.latched = null;
+    this.lure = null;
+    this.vel.set(0, 0, 0);
+    this.beached = { spot: spot.clone().setY(DECK_Y), from: this.pos.clone(), t: 0 };
+    this.hpGroup.visible = true;
   }
 
   /** Slow to `factor` of normal speed for `seconds`. The strongest active slow wins. */
@@ -275,6 +325,13 @@ export class Enemy {
     const surface = waveHeight(this.pos.x, this.pos.z, t);
     if (!this.alive) {
       this.dying += dt;
+      this.iceBlock.visible = false;
+      if (this.beached) {
+        // On the deck there's nothing to sink into: shrink away in a puff.
+        this.model.scale.setScalar(Math.max(0.01, 1 - this.dying * 1.5));
+        this.hpGroup.visible = false;
+        return this.dying < 0.7;
+      }
       if (this.stats.flying) {
         this.pos.y = Math.max(surface - this.dying, this.pos.y - dt * 12);
         this.model.rotation.z += dt * 8;
@@ -291,8 +348,12 @@ export class Enemy {
     if (this.slowTimer <= 0) this.slow = 1;
     this.frost.visible = this.slow < 1;
     this.stun = Math.max(0, this.stun - dt);
+    this.frozenTimer = Math.max(0, this.frozenTimer - dt);
+    this.iceBlock.visible = this.frozenTimer > 0;
 
-    if (this.stats.flying) {
+    if (this.beached) {
+      this.flop(dt, t, berg);
+    } else if (this.stats.flying) {
       this.fly(dt, t, berg);
     } else {
       this.swim(dt, berg);
@@ -312,6 +373,26 @@ export class Enemy {
     this.hpGroup.quaternion.copy(camera.quaternion);
     this.hpGroup.quaternion.premultiply(this.root.quaternion.clone().invert());
     return true;
+  }
+
+  /** Flopping helplessly on the deck, taking damage, after being reeled in. */
+  private flop(dt: number, t: number, berg: Iceberg): void {
+    const b = this.beached!;
+    b.t = Math.min(1, b.t + dt / REEL_TIME);
+    berg.root.updateMatrixWorld();
+    const target = berg.root.localToWorld(b.spot.clone());
+    if (b.t < 1) {
+      // Swing up out of the water in an arc.
+      this.pos.lerpVectors(b.from, target, b.t);
+      this.pos.y += Math.sin(b.t * Math.PI) * 5;
+      this.model.rotation.x = b.t * Math.PI * 2;
+    } else {
+      this.pos.copy(target);
+      this.model.rotation.x = 0;
+      this.model.rotation.z = Math.sin(t * 9) * 0.35; // flop flop flop
+      this.root.rotation.y = berg.heading + Math.sin(t * 2) * 0.5;
+      this.damage(BEACHED_DPS * dt, this.lastHitBy);
+    }
   }
 
   private swim(dt: number, berg: Iceberg): void {
@@ -419,10 +500,10 @@ export class Enemy {
 export function separate(enemies: Enemy[]): void {
   for (let a = 0; a < enemies.length; a++) {
     const ea = enemies[a]!;
-    if (!ea.alive || ea.latched || ea.stats.flying) continue;
+    if (!ea.alive || ea.latched || ea.stats.flying || ea.isBeached) continue;
     for (let b = a + 1; b < enemies.length; b++) {
       const eb = enemies[b]!;
-      if (!eb.alive || eb.stats.flying) continue;
+      if (!eb.alive || eb.stats.flying || eb.isBeached) continue;
       const dx = eb.pos.x - ea.pos.x;
       const dz = eb.pos.z - ea.pos.z;
       const d = Math.hypot(dx, dz);

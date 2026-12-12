@@ -1,5 +1,5 @@
 import type { Enemy } from "./enemies";
-import { REPAIR, Shop } from "./shop";
+import { REPAIR, RUMOR_COST, Shop } from "./shop";
 import type { Spawner } from "./spawner";
 import { TOWER_INFO, TOWER_ORDER, type TowerKind } from "./towers";
 
@@ -82,6 +82,7 @@ export class Hud {
     spawner: Spawner,
     onBuy: (kind: TowerKind) => void,
     onRepair: () => void,
+    onRumor: () => void,
   ): void {
     if (shop.state === "away") {
       const after = Shop.visitAfterWave(
@@ -141,6 +142,15 @@ export class Hud {
             ? "You've bought everything I have!"
             : "Sold out until next time!";
         this.shopItems.append(d);
+      }
+      if (shop.rumor) {
+        card(
+          "A Rumor",
+          "\u201cPsst. I hear two of your defenses can merge into something marvelous…\u201d Reveals a secret recipe.",
+          RUMOR_COST,
+          "Listen",
+          onRumor,
+        );
       }
       card(
         "Snow Patch",

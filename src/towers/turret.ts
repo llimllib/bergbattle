@@ -23,7 +23,9 @@ export type TurretKind =
   | "mortar"
   | "catapult"
   | "blizzard"
-  | "barrage";
+  | "barrage"
+  | "glacier"
+  | "fishcannon";
 
 interface TurretStats {
   range: number;
@@ -39,6 +41,8 @@ interface TurretStats {
   air: boolean;
   /** Extra effect where the shot lands. */
   impact?: (at: THREE.Vector3, ctx: TowerContext) => void;
+  /** Credited for kills (the Fish Cannon pays a bonus). */
+  by?: string;
 }
 
 const STATS: Record<TurretKind, TurretStats> = {
@@ -115,6 +119,39 @@ const STATS: Record<TurretKind, TurretStats> = {
     look: "penguin",
     air: false,
     impact: (at, ctx) => ctx.shockwave(at, 3, 0xffffff),
+  },
+  // Ice Cannon + Frost Sprayer: freezes the sea (and raiders) solid where it lands.
+  glacier: {
+    range: 36,
+    reload: 2.8,
+    damage: 4,
+    splash: 3,
+    flightBase: 0.9,
+    flightPerUnit: 1 / 40,
+    turnSpeed: 1.6,
+    look: "glacier",
+    air: false,
+    impact: (at, ctx) => {
+      for (const e of ctx.enemies) {
+        if (!e.alive || e.stats.flying) continue;
+        if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= 3.2 + e.stats.radius * 0.5) e.freeze(3);
+      }
+      ctx.shockwave(at.clone().setY(0.3), 3.5, 0xbfeaff);
+      ctx.particles.burst(at, 24, 0xdff6ff, 4, 0.2);
+    },
+  },
+  // Fishing Hole + Ice Cannon: frozen fish. Raiders it sinks drop bonus fish.
+  fishcannon: {
+    range: 34,
+    reload: 2.2,
+    damage: 5,
+    splash: 2.5,
+    flightBase: 0.8,
+    flightPerUnit: 1 / 40,
+    turnSpeed: 1.8,
+    look: "fish",
+    air: false,
+    by: "fish",
   },
   // Blaster + Frost Sprayer: snowballs packed with frost.
   blizzard: {
@@ -218,6 +255,7 @@ export class BallisticTurret extends Tower {
     this.firing = 0.3;
     const impact = s.impact;
     ctx.fire({
+      by: s.by,
       onImpact: impact ? (at) => impact(at, ctx) : undefined,
       from: this.muzzle.getWorldPosition(new THREE.Vector3()),
       to: aim,
@@ -247,6 +285,8 @@ const BUILD: Record<TurretKind, () => TurretModel> = {
   catapult: buildCatapult,
   blizzard: buildBlizzard,
   barrage: buildBarrage,
+  glacier: buildGlacier,
+  fishcannon: buildFishCannon,
 };
 
 /** Packed-snow base, rotating turret with a hopper of snowballs and a stubby barrel. */
@@ -569,6 +609,66 @@ function buildBarrage(): TurretModel {
   }
   // A big snowball peeking out of the muzzle.
   m.barrel.add(mesh(new THREE.SphereGeometry(0.3, 14, 10), ball, [0, 0, 1.45]));
+  shadow(m.root);
+  return m;
+}
+
+/** An Ice Cannon with a Frost Sprayer's tank and frosty blue bands. */
+function buildGlacier(): TurretModel {
+  const m = buildCannon();
+  const frost = clearIce();
+  frost.color.set(0xd6f4ff);
+  for (const x of [-0.62, 0.62]) {
+    m.turret.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 12), frost, [x, 0.6, -0.45]));
+    m.turret.add(mesh(new THREE.SphereGeometry(0.2, 12, 8), frost, [x, 0.95, -0.45]));
+  }
+  m.root.traverse((o) => {
+    if (
+      o instanceof THREE.Mesh &&
+      o.material instanceof THREE.MeshStandardMaterial &&
+      o.material.color.getHex() === 0xff7a1a
+    ) {
+      o.material = std(0x3ab0ff, 0.4);
+    }
+  });
+  // An icy chunk loaded in the muzzle.
+  m.barrel.add(mesh(new THREE.IcosahedronGeometry(0.26, 0), frost, [0, 0, 1.45]));
+  shadow(m.root);
+  return m;
+}
+
+/** An Ice Cannon fed from a bucket of frozen fish, with one sticking out of the barrel. */
+function buildFishCannon(): TurretModel {
+  const m = buildCannon();
+  const scales = new THREE.MeshStandardMaterial({
+    color: 0x9fc3d8,
+    roughness: 0.25,
+    metalness: 0.4,
+  });
+  const fish = mesh(new THREE.SphereGeometry(0.22, 12, 8), scales, [0, 0, 1.55]);
+  fish.scale.set(0.5, 0.65, 1.3);
+  m.barrel.add(fish);
+  const tail = mesh(
+    new THREE.ConeGeometry(0.16, 0.22, 4),
+    scales,
+    [0, 0, 1.95],
+    [Math.PI / 2, 0, 0],
+  );
+  tail.scale.set(1, 1, 0.25);
+  m.barrel.add(tail);
+  m.turret.add(
+    mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.42, 12), std(0x3d6f9e), [0.62, 0.2, -0.5]),
+  );
+  for (let i = 0; i < 3; i++) {
+    const f = mesh(new THREE.SphereGeometry(0.1, 8, 6), scales, [
+      0.55 + i * 0.07,
+      0.45,
+      -0.5 + (i - 1) * 0.07,
+    ]);
+    f.scale.set(0.5, 0.6, 1.4);
+    f.rotation.x = -0.8;
+    m.turret.add(f);
+  }
   shadow(m.root);
   return m;
 }

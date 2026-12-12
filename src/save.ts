@@ -97,3 +97,21 @@ export function loadLook(): SavedLook {
 export function saveLook(look: SavedLook): void {
   write(LOOK_KEY, look);
 }
+
+const MERGES_KEY = "bergbattle.merges";
+
+/** Secret merge recipes the player has discovered (by result kind). */
+export function loadKnownMerges(): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MERGES_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function markMergeKnown(result: string): void {
+  const known = loadKnownMerges();
+  known.add(result);
+  write(MERGES_KEY, [...known]);
+}

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { SHOP_ORDER, TOWER_INFO, type TowerKind } from "./towers";
+import { loadKnownMerges } from "./save";
+import { MERGES, SHOP_ORDER, TOWER_INFO, type TowerKind, mergeKnown } from "./towers";
 
 /** The peddler visits after every third wave. */
 export const VISIT_EVERY_WAVES = 3;
@@ -11,6 +12,8 @@ const OFFERS_PER_VISIT = 3;
 const FAR = 70;
 
 export const REPAIR = { hp: 20, cost: 10 };
+/** A whispered merge recipe. */
+export const RUMOR_COST = 6;
 
 export type ShopState = "away" | "arriving" | "docked" | "leaving";
 
@@ -24,6 +27,8 @@ export class Shop {
   /** Bumped every visit (and on purchases) so the HUD knows to redraw. */
   version = 0;
   offers: TowerKind[] = [];
+  /** A secret merge (by result) the peddler will spill the beans on this visit. */
+  rumor: TowerKind | null = null;
   readonly unlocked: TowerKind[] = [];
   /** Seconds into the current arrival/departure animation. */
   private phase = 0;
@@ -81,6 +86,12 @@ export class Shop {
     return Math.round((TOWER_INFO[kind].unlock ?? 0) * (1 - this.discount));
   }
 
+  /** The rumor's been told; don't offer it again this visit. */
+  rumorTold(): void {
+    this.rumor = null;
+    this.version++;
+  }
+
   /** Unlock a weapon. The caller handles fish. */
   unlock(kind: TowerKind): void {
     if (this.isUnlocked(kind)) return;
@@ -114,6 +125,11 @@ export class Shop {
       [pool[i], pool[j]] = [pool[j]!, pool[i]!];
     }
     this.offers = pool.slice(0, OFFERS_PER_VISIT);
+    const known = loadKnownMerges();
+    const secrets = MERGES.filter((m) => !mergeKnown(m, known));
+    this.rumor = secrets.length
+      ? secrets[Math.floor(Math.random() * secrets.length)]!.result
+      : null;
     this.version++;
   }
 

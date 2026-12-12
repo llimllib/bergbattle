@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import type { Enemy } from "../enemies";
+import type { Particles } from "../effects";
+import type { Iceberg } from "../iceberg";
 import type { Shot } from "../projectiles";
 import {
   Tower,
@@ -16,6 +19,10 @@ import {
 export const HARPOON_RANGE = 45;
 const RELOAD = 1.1;
 const DAMAGE = 9;
+/** The Spiky Spiky Spear Shooter trades damage for a chance to reel raiders aboard. */
+const REEL_DAMAGE = 3;
+const REEL_BELOW = 2 / 3; // of max health
+const REEL_CHANCE = 0.5;
 const SPLASH = 1.5;
 const SPEED = 50;
 const TURN_SPEED = 6;
@@ -31,8 +38,14 @@ export class HarpoonStation extends Tower {
   private cooldown = 0;
   private aim: THREE.Vector3 | null = null;
 
-  constructor() {
-    super("harpoon");
+  /** Merged with a Fishing Hole: the Spiky Spiky Spear Shooter. */
+  private readonly reels: boolean;
+  private berg: Iceberg | null = null;
+  private particles: Particles | null = null;
+
+  constructor(kind: "harpoon" | "reel" = "harpoon") {
+    super(kind);
+    this.reels = kind === "reel";
     const r = this.root;
     r.add(mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.4, 10), snow(), [0, 0.2, 0]));
     r.add(mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.6, 8), clearIce(), [0, 0.7, 0]));
@@ -90,6 +103,7 @@ export class HarpoonStation extends Tower {
     this.turret.add(this.harpoon);
     this.muzzle.position.set(0, 0.14, 1.3);
     this.turret.add(this.muzzle);
+    if (this.reels) this.addReelBits();
     shadow(r);
   }
 
@@ -117,7 +131,44 @@ export class HarpoonStation extends Tower {
     return this.cooldown <= 0;
   }
 
+  /** A big fishing reel on the side and extra barbs on the spear. Very spiky. */
+  private addReelBits(): void {
+    const reel = new THREE.Group();
+    reel.position.set(-0.32, -0.05, -0.15);
+    reel.rotation.z = Math.PI / 2;
+    reel.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 16), std(0x3d6f9e, 0.4)));
+    reel.add(
+      mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 16), orange(), [0, 0.07, 0], [Math.PI / 2, 0, 0]),
+    );
+    reel.add(mesh(new THREE.BoxGeometry(0.05, 0.05, 0.28), std(0x222222), [0, 0.1, 0.12]));
+    reel.add(mesh(new THREE.SphereGeometry(0.05, 8, 6), orange(), [0, 0.1, 0.26]));
+    this.turret.add(reel);
+    const barb = clearIce();
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const spike = mesh(new THREE.ConeGeometry(0.035, 0.2, 5), barb, [
+        Math.cos(a) * 0.09,
+        0.14 + Math.sin(a) * 0.09,
+        1.05,
+      ]);
+      spike.rotation.set(-Math.PI / 2 - 0.6, 0, a);
+      this.harpoon.add(spike);
+    }
+  }
+
+  /** Haul a wounded raider out of the sea onto a random spot on the deck. */
+  private maybeReel(e: Enemy): void {
+    if (!this.berg || !e.alive || e.isBeached || e.kind === "warlord") return;
+    if (e.hp >= e.stats.hp * REEL_BELOW || Math.random() >= REEL_CHANCE) return;
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * this.berg.radius * 0.55;
+    e.reelIn(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
+    this.particles?.burst(e.pos.clone().setY(e.pos.y + 0.5), 25, 0xffffff, 6, 0.18);
+  }
+
   update(ctx: TowerContext): void {
+    this.berg = ctx.berg;
+    this.particles = ctx.particles;
     this.cooldown -= ctx.dt;
     this.harpoon.visible = this.cooldown < RELOAD * 0.4;
     this.refreshWorldPos();
@@ -146,7 +197,8 @@ export class HarpoonStation extends Tower {
       from,
       to,
       flightTime: dist / SPEED + 0.05,
-      damage: DAMAGE,
+      damage: this.reels ? REEL_DAMAGE : DAMAGE,
+      onHit: this.reels ? (e) => this.maybeReel(e) : undefined,
       splash: SPLASH,
       look: "harpoon",
     };

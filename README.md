@@ -43,6 +43,11 @@ You pay for the part you add; selling a merged tower refunds 2/3 of both parts.
 | Snowball Blaster + Frost Sprayer | **Blizzard Blaster**: rapid snowballs that slow whatever they hit |
 | Snowball Blaster + Ice Cannon | **Snowball Barrage**: a giant snowball that bursts into a spray of smaller ones |
 
+Five more merges are **secret recipes**: they show as "??? + ???" in the Weapons guide until you
+make them (hovering a matching pair says "these might merge into something…"), or until the Puffin
+Peddler sells you a rumor. Discoveries are remembered across games. (Spoilers: Glacier Cannon,
+Fish Cannon, Whiteout, Lightning Spear, and the Spiky Spiky Spear Shooter.)
+
 ### The Puffin Peddler
 
 After every third wave a puffin merchant boat docks alongside the berg for the break between
