@@ -18,6 +18,7 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
 - **1–8** pick a defense, **click** the deck to build (the penguin must be within reach), **right-click** to sell for 2/3 of cost, **Esc** cancel
 - **E** next to a Harpoon Station to man it: aim with the mouse, **click** to fire, **E** to let go
 - **N** call the next wave early
+- **M** mute (or the speaker button)
 
 ### Defenses
 

@@ -161,7 +161,7 @@ export class Hud {
     if (mode === "harpoon") {
       this.controls.innerHTML =
         "Mouse to aim &nbsp; <b>click</b> to fire &nbsp; <kbd>E</kbd> leave the harpoon<br>" +
-        "<kbd>N</kbd> next wave now &nbsp; scroll to zoom";
+        "<kbd>N</kbd> next wave now &nbsp; <kbd>M</kbd> mute &nbsp; scroll to zoom";
       return;
     }
     this.controls.innerHTML =

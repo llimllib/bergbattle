@@ -10,11 +10,15 @@ interface Floe {
   vx: number;
   vz: number;
   spin: number;
+  /** Seconds until this floe can make another bump sound. */
+  bumpCooldown: number;
 }
 
 /** Small drifting ice floes that give a sense of motion and get shoved by the berg. */
 export class Floes {
   readonly group = new THREE.Group();
+  /** Called when the berg knocks into a floe (`strength` ~0..1). */
+  onBump: ((at: THREE.Vector3, strength: number) => void) | null = null;
   private readonly floes: Floe[] = [];
 
   constructor() {
@@ -43,7 +47,14 @@ export class Floes {
       if (Math.hypot(mesh.position.x, mesh.position.z) < 25) mesh.position.x += 40;
       mesh.rotation.y = Math.random() * Math.PI * 2;
       this.group.add(mesh);
-      this.floes.push({ mesh, radius, vx: 0, vz: 0, spin: (Math.random() - 0.5) * 0.05 });
+      this.floes.push({
+        mesh,
+        radius,
+        vx: 0,
+        vz: 0,
+        spin: (Math.random() - 0.5) * 0.05,
+        bumpCooldown: 0,
+      });
     }
   }
 
@@ -77,7 +88,12 @@ export class Floes {
         f.vx += nx * (push + 0.3);
         f.vz += nz * (push + 0.3);
         f.spin += (Math.random() - 0.5) * 0.2;
+        if (f.bumpCooldown <= 0 && push > 0.2) {
+          f.bumpCooldown = 1.2;
+          this.onBump?.(p, Math.min(1, 0.4 + push / 4));
+        }
       }
+      f.bumpCooldown -= dt;
       f.vx *= Math.exp(-0.4 * dt);
       f.vz *= Math.exp(-0.4 * dt);
       f.spin *= Math.exp(-0.3 * dt);

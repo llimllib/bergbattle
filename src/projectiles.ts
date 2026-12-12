@@ -105,6 +105,8 @@ const IMPACT: Record<ShotLook, { count: number; speed: number; size: number; ice
 export class Projectiles {
   readonly group = new THREE.Group();
   private readonly live: Projectile[] = [];
+  /** Called wherever a projectile lands (for sound). */
+  onLand: ((look: ShotLook, at: THREE.Vector3) => void) | null = null;
 
   constructor(private readonly particles: Particles) {}
 
@@ -168,6 +170,7 @@ export class Projectiles {
         }
       }
       p.shot.onImpact?.(at.clone());
+      this.onLand?.(p.shot.look, at);
       const fx = IMPACT[p.shot.look];
       this.particles.burst(at, fx.count, 0xffffff, fx.speed, fx.size);
       if (fx.ice) this.particles.burst(at, Math.ceil(fx.count / 2), 0x9fdcf5, fx.speed, fx.size);

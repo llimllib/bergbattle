@@ -1,5 +1,6 @@
 import "@fontsource/bungee";
 import * as THREE from "three";
+import { GameAudio } from "./audio";
 import { Builder, sellValue } from "./build";
 import { ChaseCamera } from "./camera";
 import { Footprints } from "./deck";
@@ -124,6 +125,33 @@ const treasure = new Treasure();
 scene.add(treasure.group);
 
 const chase = new ChaseCamera(window.innerWidth / window.innerHeight);
+
+// --- Sound: one goofy song, "piff" for snowballs, a light crack for ice. ---
+const audio = new GameAudio();
+/** Quieter the further away from the camera something happens. */
+const loudness = (at: THREE.Vector3) =>
+  THREE.MathUtils.clamp(1.25 - at.distanceTo(chase.camera.position) / 70, 0, 1);
+const SNOWY = new Set(["snowball", "pellet", "slush", "penguin"]);
+projectiles.onLand = (look, at) => {
+  if (SNOWY.has(look)) audio.piff(loudness(at) * (look === "pellet" ? 0.7 : 1));
+  else audio.crack(loudness(at));
+};
+floes.onBump = (at, strength) => audio.crack(loudness(at) * strength);
+const muteButton = document.getElementById("mute")!;
+const showMute = () => {
+  muteButton.textContent = audio.muted ? "🔇" : "🔊";
+  muteButton.title = audio.muted ? "Sound off (M)" : "Sound on (M)";
+};
+showMute();
+audio.onChange(showMute);
+muteButton.addEventListener("click", (e) => {
+  e.stopPropagation();
+  audio.toggleMute();
+});
+muteButton.addEventListener("pointerdown", (e) => e.stopPropagation());
+window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyM" && !e.repeat) audio.toggleMute();
+});
 const input = new Input(window);
 const builder = new Builder(berg, chase.camera);
 const spawner = new Spawner();
@@ -552,6 +580,8 @@ if (import.meta.env.DEV) {
       addFish: (n: number) => (fish += n),
       shop,
       title,
+      audio,
+      floes,
       treasure,
       progress,
       spawnTreasure: (item?: string) => spawnTreasure(null, item),

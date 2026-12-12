@@ -278,6 +278,20 @@
         cursor: pointer;
       }
 
+      #mute {
+        position: fixed;
+        right: 16px;
+        bottom: 104px;
+        z-index: 5;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        border: 2px solid #ffffff55;
+        background: #0005;
+        font-size: 17px;
+        line-height: 1;
+        cursor: pointer;
+      }
       /* ---------- Title screen ---------- */
       #hud,
       #status,
@@ -713,6 +727,7 @@
       <div id="hpbar"><div id="hpfill"></div></div>
     </div>
     <div id="shopstatus"></div>
+    <button id="mute" aria-label="Toggle sound"></button>
     <canvas id="radar" width="180" height="180"></canvas>
     <div id="palette">
       <div id="toolinfo"></div>
