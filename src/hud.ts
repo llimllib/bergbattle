@@ -1,4 +1,5 @@
 import type { Enemy } from "./enemies";
+import { REPAIR, type Shop } from "./shop";
 import type { Spawner } from "./spawner";
 import { TOWER_INFO, TOWER_ORDER, type TowerKind } from "./towers";
 
@@ -23,32 +24,130 @@ export class Hud {
   private readonly radar = el<HTMLCanvasElement>("radar");
   private readonly radarCtx: CanvasRenderingContext2D;
   private readonly tools: HTMLButtonElement[] = [];
+  private readonly shopRow = el("row-shop");
+  private readonly shopPanel = el("shop");
+  private readonly shopSub = el("shop-sub");
+  private readonly shopItems = el("shop-items");
+  private readonly shopStatus = el("shopstatus");
+  private shopVersion = -1;
+  private readonly onTool: (kind: TowerKind) => void;
   private readonly toolInfo = el("toolinfo");
   private hoveredTool: TowerKind | null = null;
   private toastTimer = 0;
 
   constructor(onTool: (kind: TowerKind) => void, onRestart: () => void) {
+    this.onTool = onTool;
     const ctx = this.radar.getContext("2d");
     if (!ctx) throw new Error("no 2d context");
     this.radarCtx = ctx;
-    const palette = el("palette");
-    TOWER_ORDER.forEach((kind, i) => {
-      const info = TOWER_INFO[kind];
-      const b = document.createElement("button");
-      b.className = "tool";
-      b.dataset["kind"] = kind;
-      b.innerHTML = `<span class="key">${i + 1}</span><b>${info.name}</b>🐟 ${info.cost}`;
-      palette.append(b);
-      this.tools.push(b);
-      b.addEventListener("pointerenter", () => (this.hoveredTool = kind));
-      b.addEventListener("pointerleave", () => (this.hoveredTool = null));
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        onTool(kind);
-      });
-      b.addEventListener("pointerdown", (e) => e.stopPropagation());
-    });
+    const row = el("row-base");
+    TOWER_ORDER.forEach((kind, i) => row.append(this.toolButton(kind, String(i + 1))));
+    for (const panel of [this.shopPanel, el("palette")]) {
+      panel.addEventListener("pointerdown", (e) => e.stopPropagation());
+    }
     el("restart").addEventListener("click", onRestart);
+  }
+
+  private toolButton(kind: TowerKind, key: string): HTMLButtonElement {
+    const info = TOWER_INFO[kind];
+    const b = document.createElement("button");
+    b.className = info.unlock ? "tool shop" : "tool";
+    b.dataset["kind"] = kind;
+    b.innerHTML = `<span class="key">${key}</span><b>${info.name}</b>🐟 ${info.cost}`;
+    this.tools.push(b);
+    b.addEventListener("pointerenter", () => (this.hoveredTool = kind));
+    b.addEventListener("pointerleave", () => (this.hoveredTool = null));
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.onTool(kind);
+    });
+    return b;
+  }
+
+  /** Show unlocked shop weapons in the second palette row (Shift + 1…0). */
+  setUnlocked(kinds: readonly TowerKind[]): void {
+    for (const b of this.shopRow.querySelectorAll<HTMLButtonElement>(".tool")) {
+      this.tools.splice(this.tools.indexOf(b), 1);
+      b.remove();
+    }
+    kinds.forEach((kind, i) => this.shopRow.append(this.toolButton(kind, `⇧${(i + 1) % 10}`)));
+  }
+
+  /** Shop panel while the peddler is docked; a countdown otherwise. */
+  updateShop(
+    shop: Shop,
+    fish: number,
+    hp: number,
+    maxHp: number,
+    onBuy: (kind: TowerKind) => void,
+    onRepair: () => void,
+  ): void {
+    if (shop.state === "away") {
+      this.shopStatus.textContent = `🐧 Puffin Peddler docks in ${Math.ceil(shop.untilArrival)}s`;
+    } else if (shop.state === "docked") {
+      this.shopStatus.textContent = "🐧 The Puffin Peddler is here!";
+    } else {
+      this.shopStatus.textContent =
+        shop.state === "arriving"
+          ? "🐧 Puffin Peddler approaching…"
+          : "🐧 Puffin Peddler sailing off";
+    }
+    this.shopPanel.style.display = shop.open ? "block" : "none";
+    if (!shop.open) return;
+    this.shopSub.textContent = `Leaving in ${Math.ceil(shop.untilDeparture)}s. Weapons unlock for good.`;
+
+    if (shop.version !== this.shopVersion) {
+      this.shopVersion = shop.version;
+      this.shopItems.replaceChildren();
+      const card = (title: string, text: string, price: number, label: string, buy: () => void) => {
+        const d = document.createElement("div");
+        d.className = "offer";
+        const b = document.createElement("b");
+        b.textContent = title;
+        const p = document.createElement("p");
+        p.textContent = text;
+        const btn = document.createElement("button");
+        btn.textContent = `${label} · 🐟 ${price}`;
+        btn.dataset["price"] = String(price);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          buy();
+        });
+        d.append(b, p, btn);
+        this.shopItems.append(d);
+      };
+      for (const kind of shop.offers) {
+        const info = TOWER_INFO[kind];
+        card(
+          info.name,
+          `${info.blurb} Builds for ${info.cost} fish.`,
+          shop.price(kind),
+          "Unlock",
+          () => onBuy(kind),
+        );
+      }
+      if (shop.offers.length === 0) {
+        const d = document.createElement("div");
+        d.className = "offer";
+        d.textContent =
+          shop.unlocked.length >= 10
+            ? "You've bought everything I have!"
+            : "Sold out until next time!";
+        this.shopItems.append(d);
+      }
+      card(
+        "Snow Patch",
+        `Packs snow into the cracks: +${REPAIR.hp} berg health.`,
+        REPAIR.cost,
+        "Repair",
+        onRepair,
+      );
+    }
+    for (const btn of this.shopItems.querySelectorAll<HTMLButtonElement>("button")) {
+      const price = Number(btn.dataset["price"]);
+      const isRepair = btn.textContent?.startsWith("Repair");
+      btn.disabled = fish < price || (isRepair === true && hp >= maxHp);
+    }
   }
 
   setControls(mode: "walk" | "helm" | "harpoon"): void {
@@ -63,7 +162,7 @@ export class Hud {
         ? "<kbd>A</kbd>/<kbd>D</kbd> turn the wheel &nbsp; <kbd>W</kbd>/<kbd>S</kbd> throttle &nbsp; <kbd>Space</kbd> all stop<br>" +
           "<kbd>E</kbd> leave the helm &nbsp; <kbd>N</kbd> next wave now &nbsp; scroll to zoom"
         : "<kbd>W</kbd>/<kbd>S</kbd> waddle &nbsp; <kbd>A</kbd>/<kbd>D</kbd> turn &nbsp; <kbd>E</kbd> take the wheel / man a harpoon<br>" +
-          "<kbd>1</kbd>–<kbd>8</kbd> pick a defense, click deck to build, right-click to sell, <kbd>Esc</kbd> cancel<br>" +
+          "<kbd>1</kbd>–<kbd>8</kbd> (<kbd>Shift</kbd>+number for shop weapons) pick a defense, click deck to build, right-click to sell, <kbd>Esc</kbd> cancel<br>" +
           "<kbd>N</kbd> next wave now &nbsp; scroll to zoom";
   }
 
@@ -170,9 +269,16 @@ export class Hud {
         x = r + ((x - r) / d) * (r - 5);
         y = r + ((y - r) / d) * (r - 5);
       }
-      c.fillStyle = e.kind === "raft" ? "#ff5a3c" : "#ffd23c";
+      c.fillStyle = e.stats.color;
       c.beginPath();
-      c.arc(x, y, e.kind === "raft" ? 4 : 3, 0, Math.PI * 2);
+      if (e.stats.flying) {
+        c.moveTo(x, y - 4);
+        c.lineTo(x + 4, y + 3);
+        c.lineTo(x - 4, y + 3);
+        c.closePath();
+      } else {
+        c.arc(x, y, Math.min(7, 2 + e.stats.radius * 1.3), 0, Math.PI * 2);
+      }
       c.fill();
     }
   }

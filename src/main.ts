@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { Builder, sellValue } from "./build";
 import { ChaseCamera } from "./camera";
 import { Footprints } from "./deck";
-import { Particles } from "./effects";
-import { Enemy, separate } from "./enemies";
+import { Bolts, Particles, Shockwaves } from "./effects";
+import { Enemy, type EnemyKind, separate } from "./enemies";
+import { Decoys, SlushFields } from "./hazards";
 import { Hud } from "./hud";
 import { DECK_Y, Iceberg } from "./iceberg";
 import { Input } from "./input";
@@ -11,8 +12,16 @@ import { Ocean } from "./ocean";
 import { Penguin } from "./penguin";
 import { Projectiles } from "./projectiles";
 import { Floes, Wake, buildSky } from "./scenery";
+import { REPAIR, Shop } from "./shop";
 import { Spawner } from "./spawner";
-import { HARPOON_RANGE, type HarpoonStation, TOWER_ORDER, type TowerContext } from "./towers";
+import {
+  HARPOON_RANGE,
+  type HarpoonStation,
+  TOWER_INFO,
+  TOWER_ORDER,
+  type TowerContext,
+  type TowerKind,
+} from "./towers";
 
 const HELM_REACH = 2.2;
 const BERG_MAX_HP = 100;
@@ -72,6 +81,16 @@ const particles = new Particles();
 scene.add(particles.mesh);
 const projectiles = new Projectiles(particles);
 scene.add(projectiles.group);
+const bolts = new Bolts();
+scene.add(bolts.group);
+const shockwaves = new Shockwaves();
+scene.add(shockwaves.group);
+const slush = new SlushFields();
+scene.add(slush.group);
+const decoys = new Decoys();
+scene.add(decoys.group);
+const shop = new Shop();
+berg.root.add(shop.boat);
 
 const chase = new ChaseCamera(window.innerWidth / window.innerHeight);
 const input = new Input(window);
@@ -144,9 +163,12 @@ const timer = new THREE.Timer();
 timer.connect(document);
 
 function handleKeys(): void {
-  TOWER_ORDER.forEach((kind, i) => {
-    if (input.tapped(`Digit${i + 1}`)) builder.select(kind);
-  });
+  const shift = input.held("ShiftLeft", "ShiftRight");
+  for (let i = 0; i < 10; i++) {
+    if (!input.tapped(`Digit${(i + 1) % 10}`)) continue;
+    const kind = shift ? shop.unlocked[i] : TOWER_ORDER[i];
+    if (kind) builder.select(kind);
+  }
   if (input.tapped("Escape")) builder.selected = null;
   if (input.tapped("KeyN")) spawner.callNext();
   if (gameOver && input.tapped("KeyR")) location.reload();
@@ -238,12 +260,48 @@ function updatePlayer(dt: number, t: number): void {
   );
 }
 
+/** A skua's bomb: falls onto the deck below it and bursts into dirty snow. */
+function dropBomb(from: THREE.Vector3): void {
+  const to = from.clone();
+  to.y = berg.root.position.y + DECK_Y;
+  projectiles.fire({
+    from,
+    to,
+    flightTime: 0.7,
+    damage: 0,
+    splash: 0,
+    look: "pellet",
+    onImpact: (at) => {
+      particles.burst(at, 18, 0x6b5a4a, 5, 0.18);
+      particles.burst(at, 10, 0xffffff, 4, 0.14);
+    },
+  });
+}
+
+function buyWeapon(kind: TowerKind): void {
+  const price = shop.price(kind);
+  if (!shop.open || fish < price || shop.isUnlocked(kind)) return;
+  fish -= price;
+  shop.unlock(kind);
+  hud.setUnlocked(shop.unlocked);
+  const slot = shop.unlocked.length;
+  hud.flash(`Unlocked ${TOWER_INFO[kind].name}!${slot <= 10 ? ` (Shift+${slot % 10})` : ""}`);
+}
+
+function buyRepair(): void {
+  if (!shop.open || fish < REPAIR.cost || bergHp >= BERG_MAX_HP) return;
+  fish -= REPAIR.cost;
+  bergHp = Math.min(BERG_MAX_HP, bergHp + REPAIR.hp);
+  hud.flash(`Berg patched! +${REPAIR.hp} health`);
+}
+
 function updateCombat(dt: number, t: number): void {
   const living = enemies.filter((e) => e.alive).length;
   const cleared = spawner.update(dt, berg.position, living, (kind, at) => {
     const e = new Enemy(kind, at);
     enemies.push(e);
     scene.add(e.root);
+    if (kind === "warlord") hud.flash("⚠ The Walrus Warlord approaches!");
   });
   if (cleared) {
     const bonus = 3 + spawner.wave;
@@ -252,14 +310,20 @@ function updateCombat(dt: number, t: number): void {
   }
 
   separate(enemies);
+  decoys.update(dt, t, enemies);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i]!;
     if (e.alive && e.latched) bergHp -= e.stats.dps * e.slow * dt;
-    if (!e.update(dt, t, berg, chase.camera)) {
+    const keep = e.update(dt, t, berg, chase.camera);
+    bergHp -= e.pendingBergDamage;
+    if (e.pendingBergDamage >= 4) hud.flash(`💥 ${e.stats.name} rams the berg!`);
+    if (e.bombAt) dropBomb(e.bombAt);
+    if (!keep) {
       scene.remove(e.root);
       enemies.splice(i, 1);
     }
   }
+  slush.update(dt, t, enemies);
 
   const ctx: TowerContext = {
     dt,
@@ -269,6 +333,10 @@ function updateCombat(dt: number, t: number): void {
     particles,
     fire: (shot) => projectiles.fire(shot),
     addFish: (n) => (fish += n),
+    zap: (points, color) => bolts.zap(points, color),
+    shockwave: (at, radius, color) => shockwaves.ring(at, radius, color),
+    spawnSlush: (at) => slush.spawn(at),
+    spawnDecoy: (at) => decoys.spawn(at),
   };
   for (const tower of builder.towers) tower.update(ctx);
   projectiles.update(dt, enemies);
@@ -320,6 +388,10 @@ function frame(time: number): void {
   floes.update(dt, t, berg.position, berg.radius, vel);
   ocean.update(t, berg.position, berg.radius);
   particles.update(dt, t);
+  bolts.update(dt);
+  shockwaves.update(dt);
+  if (!gameOver) shop.update(dt, t, berg.radius);
+  hud.updateShop(shop, fish, bergHp, BERG_MAX_HP, buyWeapon, buyRepair);
   footprints.track(penguin.local, penguin.yaw);
   footprints.update(dt);
   berg.deck.update(t);
@@ -363,7 +435,14 @@ if (import.meta.env.DEV) {
       spawner,
       enemies,
       addFish: (n: number) => (fish += n),
-      spawn: (kind: "raft" | "kayak", x: number, z: number) => {
+      shop,
+      unlockAll: () => {
+        for (const k of Object.keys(TOWER_INFO) as TowerKind[]) {
+          if (TOWER_INFO[k].unlock) shop.unlock(k);
+        }
+        hud.setUnlocked(shop.unlocked);
+      },
+      spawn: (kind: EnemyKind, x: number, z: number) => {
         const e = new Enemy(kind, new THREE.Vector3(x, 0, z));
         enemies.push(e);
         scene.add(e.root);

@@ -57,7 +57,7 @@ export class SpikedProw extends Tower {
     this.spikes.position.z = Math.sin(ctx.t * 8) * 0.03 * Math.min(1, Math.abs(ramSpeed));
 
     for (const e of ctx.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.stats.flying) continue;
       if (Math.hypot(e.pos.x - zx, e.pos.z - zz) > ZONE_RADIUS) continue;
       if (e.latched) {
         e.damage(LATCHED_DPS * ctx.dt);

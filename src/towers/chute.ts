@@ -60,7 +60,10 @@ export class AvalancheChute extends Tower {
 
     this.refreshWorldPos();
     const inRange = ctx.enemies.filter(
-      (e) => e.alive && Math.hypot(e.pos.x - this.worldPos.x, e.pos.z - this.worldPos.z) <= RADIUS,
+      (e) =>
+        e.alive &&
+        !e.stats.flying &&
+        Math.hypot(e.pos.x - this.worldPos.x, e.pos.z - this.worldPos.z) <= RADIUS,
     );
     if (!inRange.some((e) => e.latched) && inRange.length < 2) return;
 

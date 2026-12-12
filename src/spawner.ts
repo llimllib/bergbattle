@@ -76,15 +76,21 @@ export class Spawner {
     this.state = "attack";
     this.elapsed = 0;
     const n = this.wave;
-    const rafts = 2 + n;
-    const kayaks = Math.max(0, (n - 1) * 2);
+    const counts: [EnemyKind, number][] = [
+      ["raft", 2 + n],
+      ["kayak", Math.max(0, (n - 1) * 2)],
+      // Otters come in packs of four.
+      ["otter", n >= 2 ? Math.floor(n / 2) * 4 : 0],
+      ["narwhal", Math.max(0, n - 2)],
+      ["skua", n >= 3 ? Math.floor(n / 3) * 2 : 0],
+      ["icebreaker", n >= 4 ? Math.floor((n - 2) / 2) : 0],
+    ];
     // Attacks come from one direction early on, more directions later.
     const fronts = Math.min(1 + Math.floor((n - 1) / 2), 4);
     const base = Math.random() * Math.PI * 2;
-    const kinds: EnemyKind[] = shuffle([
-      ...Array.from({ length: rafts }, () => "raft" as const),
-      ...Array.from({ length: kayaks }, () => "kayak" as const),
-    ]);
+    const kinds = shuffle(counts.flatMap(([kind, c]) => Array.from({ length: c }, () => kind)));
+    // Every fifth wave, the Walrus Warlord leads the charge.
+    if (n % 5 === 0) kinds.unshift("warlord");
     const gap = Math.max(0.6, 2.2 - n * 0.15);
     this.queue = kinds.map((kind, i) => ({
       kind,

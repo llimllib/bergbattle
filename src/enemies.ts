@@ -1,22 +1,153 @@
 import * as THREE from "three";
+import {
+  type EnemyModel,
+  buildIcebreaker,
+  buildKayak,
+  buildNarwhal,
+  buildOtter,
+  buildRaft,
+  buildSkua,
+  buildWarlord,
+} from "./enemyModels";
 import type { Iceberg } from "./iceberg";
 import { waveHeight } from "./waves";
 
-export type EnemyKind = "raft" | "kayak";
+export type EnemyKind = "raft" | "kayak" | "otter" | "narwhal" | "icebreaker" | "skua" | "warlord";
 
-interface EnemyStats {
+export interface EnemyStats {
+  name: string;
   hp: number;
   speed: number;
   radius: number;
   /** Berg HP drained per second while latched on. */
   dps: number;
   reward: number;
+  /** Flat damage subtracted from each hit (a hit always does at least 25%). */
+  armor: number;
+  /** Height of the health bar. */
+  bar: number;
+  /** One-off berg damage when it first slams into the hull. */
+  impact: number;
+  /** Charge speed once close to the berg (0 = never charges). */
+  charge: number;
+  flying: boolean;
+  /** Radar dot color. */
+  color: string;
 }
 
-export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
-  raft: { hp: 7, speed: 3, radius: 1.6, dps: 2, reward: 3 },
-  kayak: { hp: 3, speed: 5.5, radius: 1.1, dps: 1, reward: 1 },
+const base = {
+  armor: 0,
+  bar: 2.8,
+  impact: 0,
+  charge: 0,
+  flying: false,
 };
+
+export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
+  raft: {
+    ...base,
+    name: "Walrus raft",
+    hp: 7,
+    speed: 3,
+    radius: 1.6,
+    dps: 2,
+    reward: 3,
+    color: "#ff5a3c",
+  },
+  kayak: {
+    ...base,
+    name: "Seal kayak",
+    hp: 3,
+    speed: 5.5,
+    radius: 1.1,
+    dps: 1,
+    reward: 1,
+    bar: 2,
+    color: "#ffd23c",
+  },
+  otter: {
+    ...base,
+    name: "Otter",
+    hp: 1.5,
+    speed: 6,
+    radius: 0.7,
+    dps: 0.5,
+    reward: 1,
+    bar: 1.5,
+    color: "#c8925a",
+  },
+  narwhal: {
+    ...base,
+    name: "Narwhal lancer",
+    hp: 8,
+    speed: 3,
+    radius: 1.4,
+    dps: 1,
+    reward: 4,
+    bar: 1.8,
+    impact: 8,
+    charge: 13,
+    color: "#9ad0ff",
+  },
+  icebreaker: {
+    ...base,
+    name: "Leopard-seal ice-breaker",
+    hp: 28,
+    speed: 1.8,
+    radius: 2.2,
+    dps: 4,
+    reward: 8,
+    armor: 1,
+    bar: 3.2,
+    color: "#b0b8c0",
+  },
+  skua: {
+    ...base,
+    name: "Skua bomber",
+    hp: 3,
+    speed: 7,
+    radius: 0.9,
+    dps: 0,
+    reward: 2,
+    bar: 1.2,
+    flying: true,
+    color: "#e8e0d0",
+  },
+  warlord: {
+    ...base,
+    name: "Walrus Warlord",
+    hp: 90,
+    speed: 1.6,
+    radius: 3,
+    dps: 6,
+    reward: 30,
+    armor: 1,
+    bar: 5.5,
+    color: "#ff2a6a",
+  },
+};
+
+const BUILDERS: Record<EnemyKind, () => EnemyModel> = {
+  raft: buildRaft,
+  kayak: buildKayak,
+  otter: buildOtter,
+  narwhal: buildNarwhal,
+  icebreaker: buildIcebreaker,
+  skua: buildSkua,
+  warlord: buildWarlord,
+};
+
+const FLY_HEIGHT = 9;
+const ORBIT_RADIUS = 6;
+const BOMB_INTERVAL = 3;
+const CHARGE_RANGE = 22;
+
+/** Something besides the berg that raiders can be lured to (decoy buoys). */
+export interface Lure {
+  readonly pos: THREE.Vector3;
+  readonly alive: boolean;
+  bite(damage: number): void;
+}
 
 export class Enemy {
   readonly root = new THREE.Group();
@@ -31,10 +162,18 @@ export class Enemy {
   rewarded = false;
   /** Speed (and latched damage) multiplier from frost; 1 = normal. */
   slow = 1;
+  /** Berg damage to apply this frame (ramming impacts, bombs). Consumed by the game loop. */
+  pendingBergDamage = 0;
+  /** World position of a bomb dropped this frame, for effects. */
+  bombAt: THREE.Vector3 | null = null;
+  /** Decoy this enemy is chasing instead of the berg. */
+  lure: Lure | null = null;
   private slowTimer = 0;
   /** While stunned the enemy drifts instead of steering. */
   private stun = 0;
   private hitPulse = 0;
+  private bombTimer = BOMB_INTERVAL * Math.random();
+  private orbitAngle = Math.random() * Math.PI * 2;
   private readonly frost: THREE.Mesh;
   private readonly model: THREE.Group;
   private readonly paddle: THREE.Object3D | null;
@@ -48,7 +187,8 @@ export class Enemy {
     this.stats = ENEMY_STATS[kind];
     this.hp = this.stats.hp;
     this.pos.copy(at);
-    const built = kind === "raft" ? buildRaft() : buildKayak();
+    if (this.stats.flying) this.pos.y = FLY_HEIGHT;
+    const built = BUILDERS[kind]();
     this.model = built.model;
     this.paddle = built.paddle;
     this.root.add(this.model);
@@ -68,20 +208,26 @@ export class Enemy {
     this.frost.visible = false;
     this.root.add(this.frost);
 
+    const w = Math.max(1.2, this.stats.radius * 1.1);
     const bg = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.18),
+      new THREE.PlaneGeometry(w, 0.18),
       new THREE.MeshBasicMaterial({ color: 0x220000, depthTest: false, transparent: true }),
     );
     this.hpBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.18),
-      new THREE.MeshBasicMaterial({ color: 0xff4040, depthTest: false, transparent: true }),
+      new THREE.PlaneGeometry(w, 0.18),
+      new THREE.MeshBasicMaterial({
+        color: this.stats.armor ? 0xc0c8d0 : 0xff4040,
+        depthTest: false,
+        transparent: true,
+      }),
     );
     this.hpBar.position.z = 0.001;
+    this.hpBar.userData["width"] = w;
     bg.renderOrder = 10;
     this.hpBar.renderOrder = 11;
     this.hpGroup.add(bg, this.hpBar);
-    this.hpGroup.position.y = 2.8;
-    this.hpGroup.visible = false;
+    this.hpGroup.position.y = this.stats.bar;
+    this.hpGroup.visible = kind === "warlord";
     this.root.add(this.hpGroup);
   }
 
@@ -89,10 +235,17 @@ export class Enemy {
     return this.hp > 0;
   }
 
+  /** Frozen nearly solid: brittle, takes extra damage. */
+  get frozen(): boolean {
+    return this.slow <= 0.15;
+  }
+
   /** Returns true if this hit killed the enemy. */
   damage(n: number): boolean {
     if (!this.alive) return false;
-    this.hp -= n;
+    let dmg = this.stats.armor ? Math.max(n * 0.25, n - this.stats.armor) : n;
+    if (this.frozen) dmg *= 1.5;
+    this.hp -= dmg;
     this.hitPulse = 1;
     this.hpGroup.visible = true;
     return !this.alive;
@@ -108,19 +261,28 @@ export class Enemy {
   knockback(dirX: number, dirZ: number, impulse: number, stunSeconds: number): void {
     if (!this.alive) return;
     const len = Math.hypot(dirX, dirZ) || 1;
+    // Bosses and armored barges barely budge.
+    const heft = this.stats.armor ? 0.35 : 1;
     this.latched = null;
-    this.vel.set((dirX / len) * impulse, 0, (dirZ / len) * impulse);
-    this.stun = Math.max(this.stun, stunSeconds);
+    this.vel.set((dirX / len) * impulse * heft, 0, (dirZ / len) * impulse * heft);
+    this.stun = Math.max(this.stun, stunSeconds * heft);
   }
 
   /** Returns false once fully sunk and ready to be removed. */
   update(dt: number, t: number, berg: Iceberg, camera: THREE.Camera): boolean {
+    this.pendingBergDamage = 0;
+    this.bombAt = null;
     const surface = waveHeight(this.pos.x, this.pos.z, t);
     if (!this.alive) {
       this.dying += dt;
-      this.pos.y = surface - this.dying * 1.5;
+      if (this.stats.flying) {
+        this.pos.y = Math.max(surface - this.dying, this.pos.y - dt * 12);
+        this.model.rotation.z += dt * 8;
+      } else {
+        this.pos.y = surface - this.dying * 1.5;
+        this.model.rotation.z = Math.min(1.2, this.dying * 1.2);
+      }
       this.root.position.copy(this.pos);
-      this.model.rotation.z = Math.min(1.2, this.dying * 1.2);
       this.hpGroup.visible = false;
       return this.dying < 2;
     }
@@ -130,48 +292,126 @@ export class Enemy {
     this.frost.visible = this.slow < 1;
     this.stun = Math.max(0, this.stun - dt);
 
+    if (this.stats.flying) {
+      this.fly(dt, t, berg);
+    } else {
+      this.swim(dt, berg);
+      this.pos.y = surface;
+      this.model.rotation.x = Math.sin(t * 2.1 + this.pos.x) * 0.06;
+      this.model.rotation.z = Math.sin(t * 1.7 + this.pos.z) * 0.08;
+    }
+    this.root.position.copy(this.pos);
+    this.frost.position.y = this.stats.flying ? -0.3 : 0.05;
+
+    this.animatePaddle(t);
+    this.hitPulse = Math.max(0, this.hitPulse - dt * 6);
+    this.model.scale.setScalar((this.kind === "warlord" ? 1.8 : 1) * (1 + this.hitPulse * 0.15));
+    const w = this.hpBar.userData["width"] as number;
+    this.hpBar.scale.x = Math.max(0.001, this.hp / this.stats.hp);
+    this.hpBar.position.x = -(w / 2) * (1 - this.hpBar.scale.x);
+    this.hpGroup.quaternion.copy(camera.quaternion);
+    this.hpGroup.quaternion.premultiply(this.root.quaternion.clone().invert());
+    return true;
+  }
+
+  private swim(dt: number, berg: Iceberg): void {
     if (this.stun > 0) {
       this.vel.multiplyScalar(Math.exp(-1.2 * dt));
       this.pos.addScaledVector(this.vel, dt);
-    } else if (this.latched) {
+      return;
+    }
+    if (this.latched) {
       const a = berg.heading + this.latched.angle;
       this.pos.x = berg.position.x + Math.sin(a) * this.latched.dist;
       this.pos.z = berg.position.z + Math.cos(a) * this.latched.dist;
       this.root.rotation.y = a + Math.PI; // face the berg
-    } else {
-      const dx = berg.position.x - this.pos.x;
-      const dz = berg.position.z - this.pos.z;
+      return;
+    }
+
+    // Chase a decoy if one has us hooked.
+    if (this.lure?.alive) {
+      const dx = this.lure.pos.x - this.pos.x;
+      const dz = this.lure.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz);
-      // Local polar angle (from +X toward +Z) of our position relative to the berg.
-      const worldAngle = Math.atan2(-dx, -dz);
-      const localAngle = worldAngle - berg.heading;
-      const edge = berg.radiusAt(Math.PI / 2 - localAngle) * 1.08 + this.stats.radius;
-      if (d <= edge) {
-        this.latched = { angle: localAngle, dist: edge };
-        this.vel.set(0, 0, 0);
+      if (d > this.stats.radius + 1.2) {
+        this.steer(dt, dx / d, dz / d, this.stats.speed * this.slow);
       } else {
-        const desired = new THREE.Vector3(dx / d, 0, dz / d).multiplyScalar(
-          this.stats.speed * this.slow,
-        );
-        this.vel.lerp(desired, 1 - Math.exp(-1.5 * dt));
-        this.pos.addScaledVector(this.vel, dt);
-        if (this.vel.lengthSq() > 0.01) this.root.rotation.y = Math.atan2(this.vel.x, this.vel.z);
+        this.vel.multiplyScalar(Math.exp(-4 * dt));
+        this.lure.bite(Math.max(this.stats.dps, 0.5) * this.slow * dt);
+        this.root.rotation.y = Math.atan2(dx, dz);
+      }
+      return;
+    }
+
+    const dx = berg.position.x - this.pos.x;
+    const dz = berg.position.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    // Local polar angle (from +X toward +Z) of our position relative to the berg.
+    const worldAngle = Math.atan2(-dx, -dz);
+    const localAngle = worldAngle - berg.heading;
+    const edge = berg.radiusAt(Math.PI / 2 - localAngle) * 1.08 + this.stats.radius;
+    if (d <= edge) {
+      this.latched = { angle: localAngle, dist: edge };
+      this.pendingBergDamage += this.stats.impact * this.slow;
+      this.vel.set(0, 0, 0);
+      return;
+    }
+    const charging = this.stats.charge > 0 && d - edge < CHARGE_RANGE;
+    const speed = (charging ? this.stats.charge : this.stats.speed) * this.slow;
+    this.steer(dt, dx / d, dz / d, speed, charging ? 4 : 1.5);
+  }
+
+  private steer(dt: number, dirX: number, dirZ: number, speed: number, accel = 1.5): void {
+    const desired = new THREE.Vector3(dirX, 0, dirZ).multiplyScalar(speed);
+    this.vel.lerp(desired, 1 - Math.exp(-accel * dt));
+    this.pos.addScaledVector(this.vel, dt);
+    if (this.vel.lengthSq() > 0.01) this.root.rotation.y = Math.atan2(this.vel.x, this.vel.z);
+  }
+
+  /** Circle above the deck dropping bombs. */
+  private fly(dt: number, t: number, berg: Iceberg): void {
+    const dx = berg.position.x - this.pos.x;
+    const dz = berg.position.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (this.stun > 0) {
+      this.vel.multiplyScalar(Math.exp(-1.2 * dt));
+      this.pos.addScaledVector(this.vel, dt);
+    } else {
+      // Head for a point on a circle over the deck, advancing around it.
+      this.orbitAngle += dt * (this.stats.speed / ORBIT_RADIUS) * 0.6 * this.slow;
+      const tx = berg.position.x + Math.sin(this.orbitAngle) * ORBIT_RADIUS;
+      const tz = berg.position.z + Math.cos(this.orbitAngle) * ORBIT_RADIUS;
+      const ex = tx - this.pos.x;
+      const ez = tz - this.pos.z;
+      const e = Math.hypot(ex, ez) || 1;
+      this.steer(dt, ex / e, ez / e, this.stats.speed * this.slow, 2);
+    }
+    this.pos.y = FLY_HEIGHT + Math.sin(t * 2 + this.orbitAngle) * 0.4;
+    this.model.rotation.z = -0.35; // banking
+
+    if (d < berg.radius * 0.9) {
+      this.bombTimer -= dt * this.slow;
+      if (this.bombTimer <= 0) {
+        this.bombTimer = BOMB_INTERVAL;
+        this.pendingBergDamage += 2;
+        this.bombAt = this.pos.clone();
       }
     }
-    this.pos.y = surface;
-    this.root.position.copy(this.pos);
-    this.model.rotation.x = Math.sin(t * 2.1 + this.pos.x) * 0.06;
-    this.model.rotation.z = Math.sin(t * 1.7 + this.pos.z) * 0.08;
+  }
 
-    if (this.paddle) this.paddle.rotation.z = Math.sin(t * (this.latched ? 3 : 7)) * 0.7;
-
-    this.hitPulse = Math.max(0, this.hitPulse - dt * 6);
-    this.model.scale.setScalar(1 + this.hitPulse * 0.15);
-    this.hpBar.scale.x = Math.max(0.001, this.hp / this.stats.hp);
-    this.hpBar.position.x = -0.8 * (1 - this.hpBar.scale.x);
-    this.hpGroup.quaternion.copy(camera.quaternion);
-    this.hpGroup.quaternion.premultiply(this.root.quaternion.clone().invert());
-    return true;
+  private animatePaddle(t: number): void {
+    const p = this.paddle;
+    if (!p) return;
+    if (this.stats.flying) {
+      for (const wing of p.children) {
+        const s = wing.userData["side"] as number;
+        wing.rotation.z = s * Math.sin(t * 9) * 0.5;
+      }
+    } else if (this.kind === "narwhal") {
+      p.rotation.x = Math.sin(t * 6) * 0.3;
+    } else {
+      p.rotation.z = Math.sin(t * (this.latched ? 3 : 7)) * 0.7;
+    }
   }
 }
 
@@ -179,10 +419,10 @@ export class Enemy {
 export function separate(enemies: Enemy[]): void {
   for (let a = 0; a < enemies.length; a++) {
     const ea = enemies[a]!;
-    if (!ea.alive || ea.latched) continue;
+    if (!ea.alive || ea.latched || ea.stats.flying) continue;
     for (let b = a + 1; b < enemies.length; b++) {
       const eb = enemies[b]!;
-      if (!eb.alive) continue;
+      if (!eb.alive || eb.stats.flying) continue;
       const dx = eb.pos.x - ea.pos.x;
       const dz = eb.pos.z - ea.pos.z;
       const d = Math.hypot(dx, dz);
@@ -198,119 +438,4 @@ export function separate(enemies: Enemy[]): void {
       }
     }
   }
-}
-
-const std = (color: number, roughness = 0.7) =>
-  new THREE.MeshStandardMaterial({ color, roughness, flatShading: true });
-
-function blob(
-  m: THREE.Material,
-  r: number,
-  p: [number, number, number],
-  s: [number, number, number] = [1, 1, 1],
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m);
-  mesh.position.set(...p);
-  mesh.scale.set(...s);
-  return mesh;
-}
-
-function shadowed(g: THREE.Group): THREE.Group {
-  g.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = true;
-  });
-  return g;
-}
-
-/** A walrus raider on a driftwood raft with a tattered sail. Faces +Z. */
-function buildRaft(): { model: THREE.Group; paddle: THREE.Object3D | null } {
-  const g = new THREE.Group();
-  const wood = std(0x7a5232);
-  const darkWood = std(0x5a3a22);
-  for (let i = -2; i <= 2; i++) {
-    const log = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 3.2, 7),
-      i % 2 ? wood : darkWood,
-    );
-    log.rotation.x = Math.PI / 2;
-    log.position.set(i * 0.42, 0.1, (i % 2) * 0.15);
-    g.add(log);
-  }
-  for (const z of [-1, 1]) {
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 0.25), darkWood);
-    tie.position.set(0, 0.32, z);
-    g.add(tie);
-  }
-
-  // Walrus: hefty brown body, whiskered snout, ivory tusks.
-  const hide = std(0x9a6a4a, 0.85);
-  const walrus = new THREE.Group();
-  walrus.add(blob(hide, 1, [0, 0.85, -0.2], [0.75, 0.62, 0.95]));
-  walrus.add(blob(hide, 0.42, [0, 1.35, 0.55]));
-  walrus.add(blob(std(0xb88a68), 0.26, [0, 1.2, 0.88], [1.3, 0.8, 0.8]));
-  for (const s of [-1, 1]) {
-    walrus.add(blob(std(0x111111, 0.3), 0.05, [s * 0.17, 1.5, 0.86]));
-    const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.6, 6), std(0xf4ecd8, 0.4));
-    tusk.position.set(s * 0.12, 0.88, 1.0);
-    tusk.rotation.x = Math.PI + 0.25;
-    walrus.add(tusk);
-    walrus.add(blob(hide, 1, [s * 0.65, 0.55, 0.3], [0.18, 0.1, 0.4]));
-  }
-  // A pirate-ish red cap so they read as raiders.
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.45, 8), std(0xb02a2a));
-  cap.position.set(0, 1.85, 0.45);
-  cap.rotation.x = -0.3;
-  walrus.add(cap);
-  g.add(walrus);
-
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3, 6), darkWood);
-  mast.position.set(0, 1.6, -1.1);
-  g.add(mast);
-  const sail = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.6, 1.6, 4, 4),
-    new THREE.MeshStandardMaterial({ color: 0xd9ccb0, side: THREE.DoubleSide, roughness: 0.9 }),
-  );
-  const sp = sail.geometry.getAttribute("position") as THREE.BufferAttribute;
-  for (let i = 0; i < sp.count; i++) sp.setZ(i, Math.cos(sp.getX(i) * 1.6) * 0.25);
-  sail.geometry.computeVertexNormals();
-  sail.position.set(0, 2.1, -1.0);
-  g.add(sail);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.3), std(0x111111));
-  (flag.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-  flag.position.set(0, 3.0, -1.35);
-  flag.rotation.y = Math.PI / 2;
-  g.add(flag);
-  return { model: shadowed(g), paddle: null };
-}
-
-/** A grey seal paddling a red kayak. Faces +Z. */
-function buildKayak(): { model: THREE.Group; paddle: THREE.Object3D | null } {
-  const g = new THREE.Group();
-  const hull = blob(std(0xd23a2a, 0.5), 1, [0, 0.15, 0], [0.45, 0.25, 1.6]);
-  g.add(hull);
-  g.add(blob(std(0x222222), 1, [0, 0.33, 0], [0.3, 0.05, 0.45]));
-  const fur = std(0x8d96a0, 0.6);
-  g.add(blob(fur, 1, [0, 0.65, 0], [0.32, 0.45, 0.3]));
-  g.add(blob(fur, 0.26, [0, 1.15, 0.08]));
-  g.add(blob(std(0xb7c0c8), 0.13, [0, 1.1, 0.3], [1, 0.8, 1]));
-  for (const s of [-1, 1]) g.add(blob(std(0x050505, 0.2), 0.06, [s * 0.11, 1.22, 0.27]));
-  g.add(blob(std(0x050505, 0.3), 0.04, [0, 1.13, 0.43]));
-  // Bandit mask: these seals mean business too.
-  const mask = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.045, 6, 18), std(0x1d1d6b));
-  mask.position.set(0, 1.21, 0.05);
-  mask.rotation.x = Math.PI / 2;
-  g.add(mask);
-
-  const paddle = new THREE.Group();
-  paddle.position.set(0, 0.75, 0.2);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 6), std(0xc9a06a));
-  shaft.rotation.z = Math.PI / 2;
-  paddle.add(shaft);
-  for (const s of [-1, 1]) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.22), std(0xffcc33));
-    blade.position.x = s * 1.1;
-    paddle.add(blade);
-  }
-  g.add(paddle);
-  return { model: shadowed(g), paddle };
 }

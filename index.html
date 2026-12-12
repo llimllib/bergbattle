@@ -107,8 +107,83 @@
         left: 16px;
         bottom: 16px;
         display: flex;
+        flex-direction: column;
+        gap: 6px;
+        align-items: flex-start;
+      }
+      #palette .row {
+        display: flex;
         gap: 8px;
         align-items: flex-end;
+      }
+      #row-shop:empty {
+        display: none;
+      }
+      #row-shop::before {
+        content: "Shop";
+        color: #ffcf5a;
+        font-weight: 600;
+        min-width: 70px;
+        text-shadow: 0 1px 3px #0008;
+        padding-bottom: 6px;
+      }
+      .tool.shop {
+        border-color: #ffcf5a66;
+      }
+      #shopstatus {
+        margin-top: 4px;
+        font-size: 13px;
+      }
+      #shop {
+        position: fixed;
+        right: 16px;
+        top: 210px;
+        width: 260px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #12304aee;
+        border: 2px solid #ffcf5a;
+        color: #fff;
+        font-size: 13px;
+        display: none;
+      }
+      #shop h3 {
+        margin: 0 0 2px;
+        color: #ffcf5a;
+        font-size: 17px;
+      }
+      #shop-sub {
+        opacity: 0.85;
+        margin-bottom: 8px;
+      }
+      .offer {
+        border-radius: 8px;
+        background: #0004;
+        padding: 6px 8px;
+        margin-bottom: 6px;
+      }
+      .offer b {
+        display: block;
+        font-size: 14px;
+      }
+      .offer p {
+        margin: 2px 0 6px;
+        opacity: 0.85;
+        font-size: 12px;
+      }
+      .offer button {
+        border: 0;
+        border-radius: 6px;
+        padding: 4px 10px;
+        background: #ffcf5a;
+        color: #12304a;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .offer button:disabled {
+        background: #fff3;
+        color: #fff8;
+        cursor: default;
       }
       #fish {
         color: #fff;
@@ -119,9 +194,6 @@
         min-width: 70px;
       }
       #toolinfo {
-        position: fixed;
-        left: 16px;
-        bottom: 84px;
         max-width: 520px;
         padding: 6px 10px;
         border-radius: 8px;
@@ -210,11 +282,18 @@
     <div id="status">
       <div id="wave"></div>
       <div id="hpbar"><div id="hpfill"></div></div>
+      <div id="shopstatus"></div>
     </div>
     <canvas id="radar" width="180" height="180"></canvas>
-    <div id="toolinfo"></div>
     <div id="palette">
-      <div id="fish"></div>
+      <div id="toolinfo"></div>
+      <div class="row" id="row-shop"></div>
+      <div class="row" id="row-base"><div id="fish"></div></div>
+    </div>
+    <div id="shop">
+      <h3>🐧 Puffin Peddler</h3>
+      <div id="shop-sub"></div>
+      <div id="shop-items"></div>
     </div>
     <div id="toast"></div>
     <div id="gameover">

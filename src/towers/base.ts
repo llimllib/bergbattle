@@ -12,7 +12,18 @@ export type TowerKind =
   | "prow"
   | "fishery"
   | "harpoon"
-  | "barracks";
+  | "barracks"
+  // Sold by the Puffin Peddler:
+  | "gatling"
+  | "ballista"
+  | "freezer"
+  | "mortar"
+  | "aurora"
+  | "lens"
+  | "foghorn"
+  | "decoy"
+  | "catapult"
+  | "golem";
 
 /** Where on the deck a tower may be built. */
 export type Placement = "deck" | "rim" | "bow";
@@ -24,7 +35,23 @@ export interface TowerInfo {
   /** Shown as a ring while placing/hovering; 0 = none. */
   range: number;
   blurb: string;
+  /** Fish to unlock it from the Puffin Peddler; absent for starting defenses. */
+  unlock?: number;
 }
+
+/** Shop weapons, in palette order once unlocked (Shift + number keys). */
+export const SHOP_ORDER: readonly TowerKind[] = [
+  "gatling",
+  "ballista",
+  "freezer",
+  "mortar",
+  "aurora",
+  "lens",
+  "foghorn",
+  "decoy",
+  "catapult",
+  "golem",
+];
 
 /** Palette order; also the number keys 1–8. */
 export const TOWER_ORDER: readonly TowerKind[] = [
@@ -95,6 +122,86 @@ export const TOWER_INFO: Record<TowerKind, TowerInfo> = {
     range: 0,
     blurb: "Pricey! Trains 3 penguin troops who slide to the edge and pelt raiders.",
   },
+  gatling: {
+    name: "Snowball Gatling",
+    cost: 14,
+    unlock: 15,
+    placement: "deck",
+    range: 18,
+    blurb: "Spinning barrels spit a blizzard of small snowballs.",
+  },
+  ballista: {
+    name: "Icicle Ballista",
+    cost: 16,
+    unlock: 18,
+    placement: "deck",
+    range: 34,
+    blurb: "Fires an icicle spear that pierces every raider in a line.",
+  },
+  freezer: {
+    name: "Freeze Bomb Lobber",
+    cost: 14,
+    unlock: 18,
+    placement: "deck",
+    range: 26,
+    blurb: "Freezes raiders solid. Frozen raiders are brittle: +50% damage taken.",
+  },
+  mortar: {
+    name: "Slush Mortar",
+    cost: 12,
+    unlock: 14,
+    placement: "deck",
+    range: 30,
+    blurb: "Lobs slush that leaves a slowing, chilling patch on the water.",
+  },
+  aurora: {
+    name: "Aurora Lantern",
+    cost: 20,
+    unlock: 22,
+    placement: "deck",
+    range: 16,
+    blurb: "Zaps a raider and arcs to up to 3 more. Great against skuas.",
+  },
+  lens: {
+    name: "Ice Lens",
+    cost: 18,
+    unlock: 20,
+    placement: "deck",
+    range: 20,
+    blurb: "Focuses sunlight into a beam that heats up the longer it holds a target.",
+  },
+  foghorn: {
+    name: "Foghorn",
+    cost: 16,
+    unlock: 16,
+    placement: "deck",
+    range: 14,
+    blurb: "A mighty HONK that blasts every nearby raider away from the berg.",
+  },
+  decoy: {
+    name: "Decoy Buoy Launcher",
+    cost: 12,
+    unlock: 14,
+    placement: "rim",
+    range: 0,
+    blurb: "Rim only. Launches fake penguins that lure raiders away. Sail off and leave them!",
+  },
+  catapult: {
+    name: "Penguin Catapult",
+    cost: 22,
+    unlock: 25,
+    placement: "deck",
+    range: 30,
+    blurb: "Flings a helmeted volunteer who belly-flops onto raiders for huge splash damage.",
+  },
+  golem: {
+    name: "Snow Golem",
+    cost: 18,
+    unlock: 20,
+    placement: "rim",
+    range: 5.5,
+    blurb: "Rim only. A hulking snowman that punches raiders off the hull.",
+  },
 };
 
 export interface TowerContext {
@@ -105,6 +212,12 @@ export interface TowerContext {
   particles: Particles;
   fire(shot: Shot): void;
   addFish(n: number, at: THREE.Vector3): void;
+  /** Draw a lightning bolt through world points. */
+  zap(points: readonly THREE.Vector3[], color: number): void;
+  /** Expanding ring on the water. */
+  shockwave(at: THREE.Vector3, radius: number, color: number): void;
+  spawnSlush(at: THREE.Vector3): void;
+  spawnDecoy(at: THREE.Vector3): void;
 }
 
 export abstract class Tower {
@@ -141,12 +254,13 @@ export function pickTarget(
   enemies: readonly Enemy[],
   from: THREE.Vector3,
   range: number,
+  opts: { air?: boolean; airOnly?: boolean } = { air: true },
 ): Enemy | null {
   let best: Enemy | null = null;
   let bestScore = Infinity;
   const r2 = range * range;
   for (const e of enemies) {
-    if (!e.alive) continue;
+    if (!e.alive || (!opts.air && e.stats.flying) || (opts.airOnly && !e.stats.flying)) continue;
     const dx = e.pos.x - from.x;
     const dz = e.pos.z - from.z;
     const d2 = dx * dx + dz * dz;

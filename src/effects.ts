@@ -97,3 +97,94 @@ export class Particles {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
+
+interface Bolt {
+  line: THREE.Line;
+  age: number;
+}
+
+/** Short-lived jagged lightning lines (Aurora Lantern). */
+export class Bolts {
+  readonly group = new THREE.Group();
+  private readonly live: Bolt[] = [];
+
+  zap(points: readonly THREE.Vector3[], color: number): void {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i]!;
+      const b = points[i + 1]!;
+      for (let k = 0; k < 6; k++) {
+        const p = a.clone().lerp(b, k / 6);
+        if (k > 0)
+          p.add(
+            new THREE.Vector3(
+              Math.random() - 0.5,
+              Math.random() - 0.5,
+              Math.random() - 0.5,
+            ).multiplyScalar(0.6),
+          );
+        pts.push(p);
+      }
+    }
+    pts.push(points[points.length - 1]!.clone());
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending }),
+    );
+    line.frustumCulled = false;
+    this.group.add(line);
+    this.live.push({ line, age: 0 });
+  }
+
+  update(dt: number): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const b = this.live[i]!;
+      b.age += dt;
+      (b.line.material as THREE.LineBasicMaterial).opacity = Math.max(0, 1 - b.age / 0.3);
+      if (b.age > 0.3) {
+        this.group.remove(b.line);
+        b.line.geometry.dispose();
+        (b.line.material as THREE.Material).dispose();
+        this.live.splice(i, 1);
+      }
+    }
+  }
+}
+
+interface Wave {
+  mesh: THREE.Mesh;
+  age: number;
+  radius: number;
+}
+
+/** Expanding rings on the water (Foghorn blasts). */
+export class Shockwaves {
+  readonly group = new THREE.Group();
+  private readonly live: Wave[] = [];
+  private readonly geo = new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2);
+
+  ring(at: THREE.Vector3, radius: number, color: number): void {
+    const mesh = new THREE.Mesh(
+      this.geo,
+      new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }),
+    );
+    mesh.position.copy(at);
+    this.group.add(mesh);
+    this.live.push({ mesh, age: 0, radius });
+  }
+
+  update(dt: number): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const w = this.live[i]!;
+      w.age += dt;
+      const a = w.age / 0.6;
+      w.mesh.scale.setScalar(0.5 + a * w.radius);
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.8 * (1 - a));
+      if (a >= 1) {
+        this.group.remove(w.mesh);
+        (w.mesh.material as THREE.Material).dispose();
+        this.live.splice(i, 1);
+      }
+    }
+  }
+}
