@@ -87,8 +87,8 @@ try {
     await page.waitForSelector(".menu-panel .card-grid");
     const cards = await page.$$eval(".menu-panel .card", (els) => els.length);
     const locked = await page.$$eval(".menu-panel .card.locked", (els) => els.length);
-    // 8 starting + 10 shop + 7 merges; 10 shop weapons and 5 secret recipes are still hidden.
-    assert(cards === 25 && locked === 15, `weapons guide: ${cards} cards, ${locked} locked`);
+    // 8 starting + 10 shop + 7 merges; the shop weapons and every recipe are still hidden.
+    assert(cards === 25 && locked === 17, `weapons guide: ${cards} cards, ${locked} locked`);
     await page.keyboard.press("Escape");
     // Wardrobe: a fresh player is a plain penguin; everything else is locked or unfound.
     await page.click("#wardrobe");

@@ -86,7 +86,7 @@ function confirmReset(): void {
 
 /** 12coolguy: show (and permanently reveal) every secret merge recipe. */
 function revealSecretRecipes(): void {
-  const secrets = MERGES.filter((m) => m.secret);
+  const secrets = MERGES;
   for (const m of secrets) markMergeKnown(m.result);
 
   const close = openPanel(

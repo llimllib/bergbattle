@@ -38,15 +38,10 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
 Pick a defense and click it onto a matching one to merge them (a gold square means they'll merge).
 You pay for the part you add; selling a merged tower refunds 2/3 of both parts.
 
-| Merge | Result |
-| --- | --- |
-| Snowball Blaster + Frost Sprayer | **Blizzard Blaster**: rapid snowballs that slow whatever they hit |
-| Snowball Blaster + Ice Cannon | **Snowball Barrage**: a giant snowball that bursts into a spray of smaller ones |
-
-Five more merges are **secret recipes**: they show as "??? + ???" in the Weapons guide until you
-make them (hovering a matching pair says "these might merge into something…"), or until the Puffin
-Peddler sells you a rumor. Discoveries are remembered across games. (Spoilers: Glacier Cannon,
-Fish Cannon, Whiteout, Lightning Spear, and the Spiky Spiky Spear Shooter.)
+Every merge is a **secret recipe**: it shows as "??? + ???" in the Weapons guide until you make it
+(hovering a matching pair says "these might merge into something…"), or until the Puffin Peddler
+sells you a rumor. Discoveries are remembered across games. Spoilers: Blizzard Blaster, Snowball
+Barrage, Glacier Cannon, Fish Cannon, Whiteout, Lightning Spear, and the Spiky Spiky Spear Shooter.
 
 ### The Puffin Peddler
 

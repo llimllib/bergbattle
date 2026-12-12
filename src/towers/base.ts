@@ -262,27 +262,28 @@ export const TOWER_INFO: Record<TowerKind, TowerInfo> = {
   },
 };
 
-/** Click one defense onto another to merge them into something better. */
+/**
+ * Click one defense onto another to merge them into something better. Every recipe is a
+ * secret until discovered (by merging, a Peddler rumor, or a certain cheat code).
+ */
 export interface Merge {
   parts: [TowerKind, TowerKind];
   result: TowerKind;
-  /** Hidden in the Weapons guide until discovered (by merging, or a Peddler rumor). */
-  secret: boolean;
 }
 
 export const MERGES: readonly Merge[] = [
-  { parts: ["blaster", "frost"], result: "blizzard", secret: false },
-  { parts: ["blaster", "cannon"], result: "barrage", secret: false },
-  { parts: ["cannon", "frost"], result: "glacier", secret: true },
-  { parts: ["fishery", "cannon"], result: "fishcannon", secret: true },
-  { parts: ["gatling", "blizzard"], result: "whiteout", secret: true },
-  { parts: ["ballista", "aurora"], result: "lightning", secret: true },
-  { parts: ["harpoon", "fishery"], result: "reel", secret: true },
+  { parts: ["blaster", "frost"], result: "blizzard" },
+  { parts: ["blaster", "cannon"], result: "barrage" },
+  { parts: ["cannon", "frost"], result: "glacier" },
+  { parts: ["fishery", "cannon"], result: "fishcannon" },
+  { parts: ["gatling", "blizzard"], result: "whiteout" },
+  { parts: ["ballista", "aurora"], result: "lightning" },
+  { parts: ["harpoon", "fishery"], result: "reel" },
 ];
 
-/** Is this merge's recipe known? Secret ones need discovering (`known` = saved results). */
+/** Has the player discovered this recipe? (`known` = saved results.) */
 export function mergeKnown(m: Merge, known: ReadonlySet<string>): boolean {
-  return !m.secret || known.has(m.result);
+  return known.has(m.result);
 }
 
 export function mergeFor(result: TowerKind): Merge | undefined {

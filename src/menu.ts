@@ -89,7 +89,7 @@ export class MenuPanel {
       h(
         "p",
         "menu-sub",
-        "Pick a defense and click it onto a matching one to merge them into something better. Some recipes are secret: experiment, or buy a rumor from the Puffin Peddler.",
+        "Pick a defense and click it onto a matching one to merge them into something better. Every recipe starts out secret: experiment, or buy a rumor from the Puffin Peddler.",
       ),
       this.grid(
         MERGES.map((m) => {
@@ -379,10 +379,10 @@ const HOW_TO_PLAY: Lesson[] = [
         <li>You build with your flippers, so you can only build inside the <b style="color:#ff9a4a">orange
         ring</b> around you. Waddle over to build somewhere else.</li>
         <li>Click to build. Right-click a defense to sell it for two thirds of what it cost.</li>
-        <li><b>Merging:</b> pick a Snowball Blaster and click it onto a Frost Sprayer or an Ice
-        Cannon (or the other way round) to merge them into a Blizzard Blaster or a Snowball
-        Barrage. A gold square means they'll merge. There are <b>secret recipes</b> too:
-        experiment, or buy a rumor from the Puffin Peddler.</li>
+        <li><b>Merging:</b> some defenses can be merged into something better. Pick a defense
+        and hover it over one you've already built: a <b style="color:#ffc83c">gold</b> square
+        means they'll merge, so click to find out what you get! Every recipe is a secret until you
+        discover it (or buy a rumor from the Puffin Peddler).</li>
         <li>Some defenses only fit on the edge of the berg (Avalanche Chute), or the front edge
         (Spiked Prow).</li>
         <li>Everything costs 🐟 fish. You earn fish by sinking raiders and surviving waves. A
