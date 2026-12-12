@@ -1,5 +1,5 @@
 import type { Enemy } from "./enemies";
-import { REPAIR, type Shop } from "./shop";
+import { REPAIR, Shop } from "./shop";
 import type { Spawner } from "./spawner";
 import { TOWER_INFO, TOWER_ORDER, type TowerKind } from "./towers";
 
@@ -79,11 +79,15 @@ export class Hud {
     fish: number,
     hp: number,
     maxHp: number,
+    spawner: Spawner,
     onBuy: (kind: TowerKind) => void,
     onRepair: () => void,
   ): void {
     if (shop.state === "away") {
-      this.shopStatus.textContent = `🐧 Puffin Peddler docks in ${Math.ceil(shop.untilArrival)}s`;
+      const after = Shop.visitAfterWave(
+        spawner.state === "attack" ? spawner.wave : spawner.wave + 1,
+      );
+      this.shopStatus.textContent = `🐧 Puffin Peddler visits after wave ${after}`;
     } else if (shop.state === "docked") {
       this.shopStatus.textContent = "🐧 The Puffin Peddler is here!";
     } else {
@@ -94,7 +98,10 @@ export class Hud {
     }
     this.shopPanel.style.display = shop.open ? "block" : "none";
     if (!shop.open) return;
-    this.shopSub.textContent = `Leaving in ${Math.ceil(shop.untilDeparture)}s. Weapons unlock for good.`;
+    this.shopSub.textContent =
+      spawner.state === "intermission"
+        ? `Sets sail when wave ${spawner.wave + 1} starts (${Math.ceil(spawner.countdown)}s). Weapons unlock for good.`
+        : "Weapons unlock for good.";
 
     if (shop.version !== this.shopVersion) {
       this.shopVersion = shop.version;

@@ -323,9 +323,173 @@
       #title.leaving .tagline {
         transition-delay: 0.08s;
       }
-      #title.leaving #start,
-      #title.leaving .hint {
+      #title.leaving .title-menu {
         transform: translateY(40vh);
+      }
+      .title-menu {
+        margin-top: auto;
+        margin-bottom: 4vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .title-more {
+        display: flex;
+        gap: 12px;
+      }
+      .title-btn {
+        pointer-events: auto;
+        font-family: "Bungee", system-ui, sans-serif;
+        font-size: clamp(13px, 1.5vw, 17px);
+        padding: 0.45em 1em 0.35em;
+        color: #fff;
+        background: #0d3a5ccc;
+        border: 2px solid #bfe9fb;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .title-btn:hover {
+        background: #1d5f96;
+      }
+      #title.menu-open .title-menu,
+      #title.menu-open .tagline {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .menu-panel {
+        pointer-events: auto;
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -46%);
+        width: min(860px, 92vw);
+        max-height: 72vh;
+        display: flex;
+        flex-direction: column;
+        border-radius: 16px;
+        background: #0e2f4bf2;
+        border: 3px solid #bfe9fb;
+        box-shadow: 0 20px 50px #0009;
+        color: #fff;
+        font-size: 14px;
+        animation: panel-in 0.25s ease-out;
+      }
+      @keyframes panel-in {
+        from {
+          opacity: 0;
+          transform: translate(-50%, -42%);
+        }
+      }
+      .menu-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 18px 6px;
+      }
+      .menu-head h2 {
+        margin: 0;
+        font-family: "Bungee", system-ui, sans-serif;
+        font-weight: 400;
+        font-size: 26px;
+        color: #bfe9fb;
+      }
+      .menu-close {
+        border: 0;
+        background: none;
+        color: #fff;
+        font-size: 22px;
+        cursor: pointer;
+      }
+      .menu-body {
+        overflow-y: auto;
+        padding: 0 18px 16px;
+      }
+      .menu-body h3 {
+        margin: 14px 0 6px;
+        color: #ffcf5a;
+        font-size: 17px;
+      }
+      .menu-sub {
+        margin: 2px 0 8px;
+        opacity: 0.85;
+      }
+      .card-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 8px;
+      }
+      .card {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 6px 8px;
+        border-radius: 10px;
+        background: #ffffff12;
+      }
+      .card img {
+        width: 72px;
+        height: 72px;
+        flex: none;
+      }
+      .card.locked {
+        opacity: 0.7;
+      }
+      .card-text b {
+        font-size: 14px;
+      }
+      .card-text .facts {
+        font-size: 11px;
+        color: #bfe9fb;
+        margin: 1px 0 2px;
+      }
+      .card-text p {
+        margin: 0;
+        font-size: 12px;
+        opacity: 0.9;
+      }
+      .lesson-body {
+        font-size: 15px;
+        line-height: 1.55;
+      }
+      .lesson-body li {
+        margin-bottom: 6px;
+      }
+      .lesson-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 14px;
+      }
+      .menu-btn {
+        font: 600 14px system-ui, sans-serif;
+        padding: 7px 16px;
+        border-radius: 8px;
+        border: 2px solid #bfe9fb;
+        background: transparent;
+        color: #fff;
+        cursor: pointer;
+      }
+      .menu-btn.primary {
+        background: #bfe9fb;
+        color: #0d3a5c;
+      }
+      .menu-btn:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+      .dots {
+        display: flex;
+        gap: 6px;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #ffffff40;
+      }
+      .dot.on {
+        background: #ffcf5a;
       }
       .logo {
         margin: 0;
@@ -408,8 +572,6 @@
       }
       #start {
         pointer-events: auto;
-        margin-top: auto;
-        margin-bottom: 1vh;
         padding: 0.35em 1.4em 0.25em;
         font-family: "Bungee", system-ui, sans-serif;
         font-size: clamp(22px, 3vw, 36px);
@@ -432,7 +594,7 @@
           0 6px 14px #00142888;
       }
       .hint {
-        margin: 0.4em 0 5vh;
+        margin: 0;
         color: #ffffffcc;
         font-size: 14px;
         text-shadow: 0 1px 3px #0008;

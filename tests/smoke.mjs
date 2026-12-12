@@ -82,6 +82,25 @@ try {
     await page.waitForTimeout(1000);
     const later = await page.evaluate(() => window.bb.spawner.countdown);
     assert(later === countdown, "wave timer ran behind the title screen");
+    // Weapons field guide: 8 starting defenses + 10 shop weapons (none found in a fresh browser).
+    await page.click("#weapons");
+    await page.waitForSelector(".menu-panel .card-grid");
+    const cards = await page.$$eval(".menu-panel .card", (els) => els.length);
+    const locked = await page.$$eval(".menu-panel .card.locked", (els) => els.length);
+    assert(cards === 18 && locked === 10, `weapons guide: ${cards} cards, ${locked} locked`);
+    await page.keyboard.press("Escape");
+    // How to Play: page through to the end.
+    await page.click("#howto");
+    let pages = 1;
+    // oxlint-disable-next-line no-await-in-loop -- each click depends on the last page
+    while ((await page.textContent(".menu-btn.primary")) !== "Got it!" && pages < 20) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.click(".menu-btn.primary");
+      pages++;
+    }
+    assert(pages >= 5, `how-to-play had only ${pages} pages`);
+    await page.click(".menu-btn.primary");
+    assert((await page.$(".menu-panel")) === null, "how-to-play didn't close");
     await page.click("#start");
     await page.waitForFunction(() => window.bb.title.state === "done", null, { timeout: 20000 });
     assert((await page.$("#title")) === null, "title overlay not removed");
@@ -187,6 +206,10 @@ try {
 
   await check("puffin peddler sells a weapon that can then be built", async () => {
     await page.evaluate(() => {
+      // He only stays between waves, so hold the break open while we shop.
+      const { spawner } = window.bb;
+      spawner.state = "intermission";
+      spawner.countdown = 999;
       window.bb.addFish(100);
       window.bb.shop.summon();
     });

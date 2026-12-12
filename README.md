@@ -34,8 +34,8 @@ A penguin defends their iceberg. Three.js + TypeScript + Vite, built as a static
 
 ### The Puffin Peddler
 
-Every minute a puffin merchant boat docks alongside the berg for 20 seconds, offering 3 of these
-weapons. Unlocking one is permanent; it then appears in the second palette row (**Shift+1…0**).
+After every third wave a puffin merchant boat docks alongside the berg for the break between
+waves (at least 30 seconds), offering 3 of these weapons. He leaves when the next wave starts. Unlocking one is permanent; it then appears in the second palette row (**Shift+1…0**).
 The peddler also sells a Snow Patch (+20 berg health).
 
 | Weapon | Unlock | Build | Notes |

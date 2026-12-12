@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Iceberg } from "./iceberg";
+import { MenuPanel } from "./menu";
 import type { Penguin } from "./penguin";
 
 const WORD = "BERGBATTLE";
@@ -27,6 +28,7 @@ export class TitleScreen {
   private readonly look = new THREE.Object3D();
   private readonly restSpot = new THREE.Vector3();
   private restYaw = 0;
+  private readonly panel: MenuPanel;
 
   constructor(
     private readonly berg: Iceberg,
@@ -35,9 +37,23 @@ export class TitleScreen {
   ) {
     this.el = buildDom();
     document.body.classList.add("title-mode");
+    this.panel = new MenuPanel(() => this.el.classList.remove("menu-open"));
     this.el.querySelector("#start")!.addEventListener("click", () => this.start());
+    this.el.querySelector("#weapons")!.addEventListener("click", () => {
+      this.el.classList.add("menu-open");
+      this.panel.showWeapons(this.el);
+    });
+    this.el.querySelector("#howto")!.addEventListener("click", () => {
+      this.el.classList.add("menu-open");
+      this.panel.showHowToPlay(this.el);
+    });
     window.addEventListener("keydown", (e) => {
-      if (this.state === "title" && (e.code === "Enter" || e.code === "Space")) {
+      if (this.state !== "title") return;
+      if (this.panel.open) {
+        if (e.code === "Escape") this.panel.close();
+        return;
+      }
+      if (e.code === "Enter" || e.code === "Space") {
         e.preventDefault();
         this.start();
       }
@@ -50,7 +66,7 @@ export class TitleScreen {
   }
 
   start(): void {
-    if (this.state !== "title") return;
+    if (this.state !== "title" || this.panel.open) return;
     this.state = "flying";
     this.el.classList.add("leaving");
     document.body.classList.remove("title-mode");
@@ -182,13 +198,28 @@ function buildDom(): HTMLElement {
   const tagline = document.createElement("p");
   tagline.className = "tagline";
   tagline.textContent = "One penguin. One iceberg. Far too many walruses.";
+  const menu = document.createElement("div");
+  menu.className = "title-menu";
   const start = document.createElement("button");
   start.id = "start";
   start.textContent = "Start";
+  const more = document.createElement("div");
+  more.className = "title-more";
+  for (const [id, label] of [
+    ["weapons", "Weapons"],
+    ["howto", "How to Play"],
+  ] as const) {
+    const b = document.createElement("button");
+    b.id = id;
+    b.className = "title-btn";
+    b.textContent = label;
+    more.append(b);
+  }
   const hint = document.createElement("p");
   hint.className = "hint";
-  hint.textContent = "press Enter";
-  root.append(logo, tagline, start, hint);
+  hint.textContent = "press Enter to start";
+  menu.append(start, more, hint);
+  root.append(logo, tagline, menu);
   document.body.append(root);
   return root;
 }

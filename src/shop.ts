@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { SHOP_ORDER, TOWER_INFO, type TowerKind } from "./towers";
 
-/** The peddler shows up once a minute. */
-export const VISIT_EVERY = 60;
+/** The peddler visits after every third wave. */
+export const VISIT_EVERY_WAVES = 3;
+/** The break between waves is stretched to at least this long while he's here. */
+export const MIN_VISIT_SECONDS = 30;
 const ARRIVE = 5;
-const DOCKED = 20;
 const LEAVE = 5;
 const OFFERS_PER_VISIT = 3;
 const FAR = 70;
@@ -13,7 +14,10 @@ export const REPAIR = { hp: 20, cost: 10 };
 
 export type ShopState = "away" | "arriving" | "docked" | "leaving";
 
-/** The Puffin Peddler: a merchant boat that visits every minute selling new weapons. */
+/**
+ * The Puffin Peddler: a merchant boat that sails up after every third wave, stays
+ * through the break, and leaves when the next wave starts.
+ */
 export class Shop {
   readonly boat: THREE.Group;
   state: ShopState = "away";
@@ -21,8 +25,8 @@ export class Shop {
   version = 0;
   offers: TowerKind[] = [];
   readonly unlocked: TowerKind[] = [];
-  private clock = 0;
-  private visit = -1;
+  /** Seconds into the current arrival/departure animation. */
+  private phase = 0;
   private readonly puffin: THREE.Group;
 
   constructor() {
@@ -32,28 +36,38 @@ export class Shop {
     this.boat.visible = false;
   }
 
-  /** Seconds until the boat next docks (0 while it's here). */
-  get untilArrival(): number {
-    if (this.state !== "away") return 0;
-    if (this.clock < VISIT_EVERY) return VISIT_EVERY - this.clock;
-    return VISIT_EVERY - ((this.clock - VISIT_EVERY) % VISIT_EVERY);
-  }
-
-  /** Seconds the shop stays open (only meaningful while docked). */
-  get untilDeparture(): number {
-    const p = (this.clock - VISIT_EVERY) % VISIT_EVERY;
-    return Math.max(0, ARRIVE + DOCKED - p);
+  /** First wave number (≥ `wave`) after which the peddler will visit. */
+  static visitAfterWave(wave: number): number {
+    return Math.max(VISIT_EVERY_WAVES, Math.ceil(wave / VISIT_EVERY_WAVES) * VISIT_EVERY_WAVES);
   }
 
   get open(): boolean {
     return this.state === "docked";
   }
 
-  /** Skip ahead so the boat arrives now (debug/testing). */
+  /** Is he here (or on his way in)? */
+  get visiting(): boolean {
+    return this.state === "arriving" || this.state === "docked";
+  }
+
+  /** Sail in with fresh wares. */
+  arrive(): void {
+    if (this.visiting) return;
+    this.rollOffers();
+    this.phase = 0;
+    this.setState("arriving");
+  }
+
+  /** Cast off (the next wave is starting). */
+  depart(): void {
+    if (!this.visiting) return;
+    this.phase = 0;
+    this.setState("leaving");
+  }
+
+  /** Bring him in right now (debug/testing). */
   summon(): void {
-    const p = this.clock < VISIT_EVERY ? -1 : (this.clock - VISIT_EVERY) % VISIT_EVERY;
-    if (p >= 0 && p < ARRIVE + DOCKED) return;
-    this.clock = this.clock < VISIT_EVERY ? VISIT_EVERY : this.clock + (VISIT_EVERY - p);
+    this.arrive();
   }
 
   isUnlocked(kind: TowerKind): boolean {
@@ -73,27 +87,10 @@ export class Shop {
   }
 
   update(dt: number, t: number, bergRadius: number): void {
-    this.clock += dt;
-    if (this.clock < VISIT_EVERY) {
-      this.setState("away");
-    } else {
-      const v = Math.floor((this.clock - VISIT_EVERY) / VISIT_EVERY);
-      if (v !== this.visit) {
-        this.visit = v;
-        this.rollOffers();
-      }
-      const p = (this.clock - VISIT_EVERY) % VISIT_EVERY;
-      this.setState(
-        p < ARRIVE
-          ? "arriving"
-          : p < ARRIVE + DOCKED
-            ? "docked"
-            : p < ARRIVE + DOCKED + LEAVE
-              ? "leaving"
-              : "away",
-      );
-      this.placeBoat(p, t, bergRadius);
-    }
+    this.phase += dt;
+    if (this.state === "arriving" && this.phase >= ARRIVE) this.setState("docked");
+    if (this.state === "leaving" && this.phase >= LEAVE) this.setState("away");
+    if (this.state !== "away") this.placeBoat(t, bergRadius);
     this.puffin.rotation.y = -Math.PI / 2 + Math.sin(t * 1.5) * 0.4;
     this.puffin.position.y =
       0.75 + Math.abs(Math.sin(t * 4)) * (this.state === "docked" ? 0.06 : 0);
@@ -118,21 +115,18 @@ export class Shop {
   }
 
   /** Sail in from the starboard side, tie up alongside, then sail away (berg-local). */
-  private placeBoat(p: number, t: number, bergRadius: number): void {
+  private placeBoat(t: number, bergRadius: number): void {
     const dock = bergRadius * 1.15 + 2.2;
-    let x: number;
-    let yaw: number;
-    if (p < ARRIVE) {
-      const k = 1 - (1 - p / ARRIVE) ** 2; // ease out
-      x = FAR + (dock - FAR) * k;
-      yaw = -Math.PI / 2 + (Math.PI / 2) * Math.max(0, (p - ARRIVE + 1.5) / 1.5);
-    } else if (p < ARRIVE + DOCKED) {
-      x = dock;
-      yaw = 0;
-    } else {
-      const k = ((p - ARRIVE - DOCKED) / LEAVE) ** 2; // ease in
-      x = dock + (FAR - dock) * k;
-      yaw = (Math.PI / 2) * Math.min(1, (p - ARRIVE - DOCKED) / 1.5);
+    let x = dock;
+    let yaw = 0;
+    if (this.state === "arriving") {
+      const p = Math.min(1, this.phase / ARRIVE);
+      x = FAR + (dock - FAR) * (1 - (1 - p) ** 2); // ease out
+      yaw = -Math.PI / 2 + (Math.PI / 2) * Math.max(0, (this.phase - ARRIVE + 1.5) / 1.5);
+    } else if (this.state === "leaving") {
+      const p = Math.min(1, this.phase / LEAVE);
+      x = dock + (FAR - dock) * p * p; // ease in
+      yaw = (Math.PI / 2) * Math.min(1, this.phase / 1.5);
     }
     this.boat.position.set(x, -0.1 + Math.sin(t * 1.8) * 0.12, 1.5);
     this.boat.rotation.set(Math.sin(t * 1.3) * 0.04, yaw, Math.sin(t * 1.6) * 0.06);

@@ -13,7 +13,8 @@ import { Ocean } from "./ocean";
 import { Penguin } from "./penguin";
 import { Projectiles } from "./projectiles";
 import { Floes, Wake, buildSky } from "./scenery";
-import { REPAIR, Shop } from "./shop";
+import { markFound } from "./save";
+import { MIN_VISIT_SECONDS, REPAIR, Shop, VISIT_EVERY_WAVES } from "./shop";
 import { Spawner } from "./spawner";
 import { TitleScreen } from "./title";
 import {
@@ -285,6 +286,7 @@ function buyWeapon(kind: TowerKind): void {
   if (!shop.open || fish < price || shop.isUnlocked(kind)) return;
   fish -= price;
   shop.unlock(kind);
+  markFound(kind);
   hud.setUnlocked(shop.unlocked);
   const slot = shop.unlocked.length;
   hud.flash(`Unlocked ${TOWER_INFO[kind].name}!${slot <= 10 ? ` (Shift+${slot % 10})` : ""}`);
@@ -309,7 +311,14 @@ function updateCombat(dt: number, t: number): void {
     const bonus = 3 + spawner.wave;
     fish += bonus;
     hud.flash(`Wave ${spawner.wave} repelled! +${bonus} fish`);
+    // Every third wave, the Puffin Peddler sails up and the break stretches so you can shop.
+    if (spawner.wave % VISIT_EVERY_WAVES === 0) {
+      shop.arrive();
+      spawner.countdown = Math.max(spawner.countdown, MIN_VISIT_SECONDS);
+    }
   }
+  // He casts off as soon as the next wave begins.
+  if (spawner.state === "attack" && shop.visiting) shop.depart();
 
   separate(enemies);
   decoys.update(dt, t, enemies);
@@ -402,7 +411,7 @@ function frame(time: number): void {
   bolts.update(dt);
   shockwaves.update(dt);
   if (!gameOver && title.playing) shop.update(dt, t, berg.radius);
-  hud.updateShop(shop, fish, bergHp, BERG_MAX_HP, buyWeapon, buyRepair);
+  hud.updateShop(shop, fish, bergHp, BERG_MAX_HP, spawner, buyWeapon, buyRepair);
   footprints.track(penguin.local, penguin.yaw);
   footprints.update(dt);
   berg.deck.update(t);

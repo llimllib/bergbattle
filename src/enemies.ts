@@ -127,7 +127,7 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   },
 };
 
-const BUILDERS: Record<EnemyKind, () => EnemyModel> = {
+export const ENEMY_MODELS: Record<EnemyKind, () => EnemyModel> = {
   raft: buildRaft,
   kayak: buildKayak,
   otter: buildOtter,
@@ -188,7 +188,7 @@ export class Enemy {
     this.hp = this.stats.hp;
     this.pos.copy(at);
     if (this.stats.flying) this.pos.y = FLY_HEIGHT;
-    const built = BUILDERS[kind]();
+    const built = ENEMY_MODELS[kind]();
     this.model = built.model;
     this.paddle = built.paddle;
     this.root.add(this.model);
