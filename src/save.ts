@@ -17,6 +17,7 @@ export function markFound(kind: TowerKind): void {
   try {
     const found = loadFound();
     found.add(kind);
+    if (savesFrozen) return;
     localStorage.setItem(KEY, JSON.stringify([...found]));
   } catch {
     // Private browsing or storage disabled: discoveries just won't persist.
@@ -45,7 +46,23 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
+/** Once progress is being reset, nothing may write it back (e.g. a save on page close). */
+let savesFrozen = false;
+
+/** Wipe all saved progress. The mute setting is a preference, so it stays. */
+export function resetProgress(): void {
+  savesFrozen = true;
+  for (const k of [KEY, STATS_KEY, COSMETICS_KEY, LOOK_KEY, MERGES_KEY]) {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      // storage unavailable: nothing saved to reset
+    }
+  }
+}
+
 function write(key: string, value: unknown): void {
+  if (savesFrozen) return;
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
